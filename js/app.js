@@ -240,6 +240,8 @@
     }));
     const tx = all.filter(t => t.month === current && t.kind === 'regular' && catOf(t) === id).sort((a, b) => b.amount - a.amount);
     $('#cat-tx-title').textContent = `${catName(id)} ב${monthName(current)} (${tx.length})`;
+    const early = tx.filter(t => t.date.slice(0, 7) < current).length;
+    $('#cat-tx-note').textContent = early ? `לפי חודש החיוב: ${early} מהן קניות באשראי מחודש קודם שחויבו ב${monthName(current)}.` : '';
     $('#cat-tx').replaceChildren(...tx.map(t => {
       const tr = el('tr');
       tr.append(el('td', 'date', showDate(t.date)), el('td', null, t.merchant), el('td', 'acc', accountName(t.accountId)),
