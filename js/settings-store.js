@@ -14,6 +14,11 @@
       ...saved,
       household: { ...d.household, ...(saved.household || {}) },
       accounts: Array.isArray(saved.accounts) ? saved.accounts : [],
+      categories: Array.isArray(saved.categories) && saved.categories.length ? saved.categories : d.categories,
+      categoryRules: Array.isArray(saved.categoryRules) ? saved.categoryRules : d.categoryRules,
+      hintRules: Array.isArray(saved.hintRules) ? saved.hintRules : d.hintRules,
+      merchantRules: Array.isArray(saved.merchantRules) ? saved.merchantRules : [],
+      txOverrides: saved.txOverrides && typeof saved.txOverrides === 'object' ? saved.txOverrides : {},
       cardSettlementPatterns: Array.isArray(saved.cardSettlementPatterns) && saved.cardSettlementPatterns.length
         ? saved.cardSettlementPatterns : d.cardSettlementPatterns,
     };

@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- מנעול: הדף לא יכול לשלוח שום מידע החוצה (connect-src 'self'),
-       ולא לטעון קוד מאתרים אחרים. -->
+  <!-- מנעול: הדף יכול לדבר רק עם הכתובת שלו עצמו (כדי להתעדכן), ולא עם שום אתר אחר. -->
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>התקציב של הבית</title>
@@ -33,8 +32,11 @@
   </header>
 
   <main id="drop-zone">
+    <div id="import-status" class="import-status" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+
     <section id="settings-panel" class="card settings" hidden>
-      <div class="import-head">
+      <div class="panel-head">
         <h2>הגדרות הבית</h2>
         <button id="close-settings" class="link-btn" type="button">סגירה</button>
       </div>
@@ -45,6 +47,8 @@
       <label class="field">בני הבית (מופרדים בפסיק)
         <input id="set-members" type="text" maxlength="200" placeholder="למשל: דנה, יוסי">
       </label>
+      <h3>יעד חודשי לכל קטגוריה (₪)</h3>
+      <div id="set-targets" class="targets-edit"></div>
       <h3>חשבונות וכרטיסים</h3>
       <p class="hint">חשבון או כרטיס חדש נוסף לבד בפעם הראשונה שמעלים קובץ שלו. כאן אפשר לתת לו שם ולבחור של מי הוא.</p>
       <div id="set-accounts" class="accounts-edit"></div>
@@ -57,9 +61,6 @@
       <p id="settings-msg" class="hint"></p>
     </section>
 
-    <div id="import-results"></div>
-
-    <!-- מסך פתיחה כשעוד אין נתונים -->
     <section id="welcome" class="card welcome">
       <h2>ברוכים הבאים</h2>
       <p>גררו לכאן קבצים מהבנק ומחברות האשראי, או לחצו על "העלאת קבצים".</p>
@@ -76,60 +77,108 @@
         <button id="next-month" type="button" aria-label="החודש הבא">‹</button>
       </nav>
 
-      <section class="hero card">
-        <div class="hero-main">
-          <span class="tile-label">נשאר החודש</span>
-          <span id="hero-left" class="hero-value"></span>
-        </div>
-        <div class="hero-side">
-          <div><span class="tile-label">נכנס</span><span id="hero-in" class="tile-value in"></span></div>
-          <div><span class="tile-label">יצא</span><span id="hero-out" class="tile-value"></span></div>
-        </div>
-        <p class="hint">"יצא" כולל עדיין העברות לחיסכון ובין חשבונות. ההפרדה תגיע בשלב הסיווג.</p>
-      </section>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="summary" role="tab">סיכום חודשי</button>
+        <button class="tab" data-tab="categories" role="tab">לפי קטגוריה</button>
+        <button class="tab" data-tab="transactions" role="tab">תנועות</button>
+        <button class="tab" data-tab="review" role="tab">לבדיקה <span id="review-count" class="badge"></span></button>
+      </div>
 
-      <div class="grid">
-        <section class="card">
-          <h2>יצא לפי חודש</h2>
-          <div id="months-chart" class="vbars"></div>
+      <!-- סיכום חודשי -->
+      <div class="tab-panel" data-panel="summary">
+        <section class="hero card">
+          <div class="hero-main">
+            <span class="tile-label">נותר לחיסכון החודש</span>
+            <span id="hero-left" class="hero-value"></span>
+            <span class="hint">הכנסות פחות הוצאות. העברות לחיסכון לא נספרות כהוצאה.</span>
+          </div>
+          <div class="hero-side">
+            <div><span class="tile-label">הכנסות</span><span id="hero-in" class="tile-value in"></span></div>
+            <div><span class="tile-label">הוצאות</span><span id="hero-out" class="tile-value"></span></div>
+            <div><span class="tile-label">הועבר לחיסכון</span><span id="hero-saved" class="tile-value"></span></div>
+          </div>
         </section>
+
         <section class="card">
-          <h2>לפי חשבון וכרטיס</h2>
-          <div id="accounts-chart" class="hbars"></div>
+          <h2>הוצאות מול יעד</h2>
+          <p class="hint" id="avg-note"></p>
+          <div class="table-wrap">
+            <table class="goals">
+              <thead><tr>
+                <th>קטגוריה</th><th class="num">יעד</th><th class="num">החודש</th><th class="num">ממוצע</th><th class="num">פער מהיעד</th><th class="bar-col">מצב</th>
+              </tr></thead>
+              <tbody id="goals-body"></tbody>
+              <tfoot id="goals-foot"></tfoot>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>הכנסות</h2>
+          <div class="table-wrap">
+            <table class="goals">
+              <thead><tr><th>סוג</th><th class="num">החודש</th><th class="num">ממוצע</th></tr></thead>
+              <tbody id="income-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" id="settle-card">
+          <details>
+            <summary id="settle-summary"></summary>
+            <ul id="settle-list" class="settle-list"></ul>
+          </details>
         </section>
       </div>
 
-      <section class="card">
-        <h2>ההוצאות הגדולות החודש</h2>
-        <ol id="top-list" class="top-list"></ol>
-      </section>
+      <!-- לפי קטגוריה -->
+      <div class="tab-panel" data-panel="categories" hidden>
+        <section class="card">
+          <label class="field inline">קטגוריה <select id="cat-select"></select></label>
+          <p id="cat-desc" class="hint"></p>
+          <div id="cat-chart" class="vbars"></div>
+          <p class="hint">הקו המקווקו הוא היעד החודשי. לחיצה על עמודה עוברת לחודש שלה.</p>
+        </section>
+        <section class="card">
+          <h2 id="cat-tx-title"></h2>
+          <div class="table-wrap"><table><tbody id="cat-tx"></tbody></table></div>
+        </section>
+      </div>
 
-      <section class="card">
-        <details id="settle-details">
-          <summary id="settle-summary"></summary>
-          <ul id="settle-list" class="settle-list"></ul>
-        </details>
-      </section>
-
-      <section class="card">
-        <details id="all-tx">
-          <summary id="all-tx-summary">כל התנועות</summary>
+      <!-- תנועות -->
+      <div class="tab-panel" data-panel="transactions" hidden>
+        <section class="card">
           <div class="filters">
             <label>חשבון <select id="account-select"></select></label>
+            <label>קטגוריה <select id="tx-cat-filter"></select></label>
           </div>
           <div class="table-wrap">
             <table id="tx-table">
-              <thead>
-                <tr><th>תאריך</th><th>בית עסק / תיאור</th><th>חשבון</th><th class="num">סכום</th><th>הערות</th></tr>
-              </thead>
+              <thead><tr><th>תאריך</th><th>בית עסק / תיאור</th><th class="num">סכום</th><th>קטגוריה</th><th>חשבון</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
-        </details>
-      </section>
+          <p class="hint">משנים קטגוריה ברשימה, והאפליקציה זוכרת את זה לפעם הבאה.</p>
+        </section>
+      </div>
+
+      <!-- לבדיקה -->
+      <div class="tab-panel" data-panel="review" hidden>
+        <section class="card">
+          <h2>תנועות שצריך לסווג או לאשר</h2>
+          <p class="hint">מכל החודשים. העברות Bit, העברות בנקאיות ומשיכות מזומן מופיעות כאן כי אי אפשר לדעת לבד על מה הן. בחרו קטגוריה, והתנועה תצא מהרשימה.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>תאריך</th><th>בית עסק / תיאור</th><th class="num">סכום</th><th>קטגוריה</th><th></th></tr></thead>
+              <tbody id="review-body"></tbody>
+            </table>
+          </div>
+          <p id="review-empty" class="empty" hidden>✓ אין מה לבדוק. הכול מסווג.</p>
+        </section>
+      </div>
 
       <section class="danger-zone">
-        <button id="clear-all" type="button">מחיקת כל הנתונים מהמכשיר הזה</button>
+        <button id="clear-all" type="button">מחיקת כל התנועות מהמכשיר הזה</button>
       </section>
     </div>
   </main>
@@ -139,6 +188,7 @@
   <script src="settings.js"></script>
   <script src="js/core.js"></script>
   <script src="js/settings-store.js"></script>
+  <script src="js/classify.js"></script>
   <script src="js/loaders.js"></script>
   <script src="js/parsers/leumi-card-html.js"></script>
   <script src="js/parsers/isracard-pdf.js"></script>

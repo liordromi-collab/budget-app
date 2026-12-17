@@ -1,12 +1,15 @@
 // =====================================================================
-//  app.js — המסך: דשבורד חודשי, העלאת קבצים, ורשימת תנועות מוסתרת.
+//  app.js — המסך: לשוניות (סיכום מול יעד, לפי קטגוריה, תנועות, לבדיקה),
+//  העלאת קבצים והגדרות.
 // =====================================================================
 (function () {
   'use strict';
   const C = window.BudgetCore;
+  const K = window.BudgetClassify;
   let S = BudgetSettings.load();
   const env = { domParser: new DOMParser(), pdfjsLib: window.pdfjsLib };
 
+  // ---------- עזרים ----------
   const $ = sel => document.querySelector(sel);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -14,204 +17,374 @@
     if (text !== undefined) e.textContent = text;   // textContent: בטוח, לא מריץ קוד מתוך שמות בתי עסק
     return e;
   };
+  const ils = a => C.formatILS(a);
+  const ilsShort = a => C.formatILS(Math.round(a / 100) * 100).replace('.00', '');
   const accountName = id => (S.accounts.find(a => a.id === id) || {}).name || id;
+  const cat = id => S.categories.find(c => c.id === id);
+  const catName = id => (cat(id) || {}).name || 'לא מסווג';
   const showDate = iso => iso ? iso.split('-').reverse().join('/') : '';
-  const MONTH_NAMES = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-  const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTH_NAMES[+m - 1]} ${y}`; };
-  const shortMonth = ym => { const [, m] = ym.split('-'); return `${MONTH_NAMES[+m - 1]}`; };
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
+  const shortMonth = ym => MONTHS[+ym.split('-')[1] - 1];
+  const TYPE_LABEL = { fixed: 'קבועה', bimonthly: 'דו-חודשית', variable: 'משתנה הכרחית', discretionary: 'רשות', annual: 'שנתית', savings: 'חיסכון', internal: 'העברה פנימית', income: 'הכנסה' };
+  const EXPENSE_TYPES = ['fixed', 'bimonthly', 'variable', 'discretionary', 'annual'];
+  const isExpenseCat = c => c && EXPENSE_TYPES.includes(c.type);
 
-  let all = [];
-  let statements = [];
-  let months = [];
-  let current = null;
+  // ---------- מצב ----------
+  let all = [], statements = [], months = [], current = null, tab = 'summary';
+  let cls = new Map();   // מזהה תנועה -> תוצאת סיווג
 
-  const isCounted = t => t.kind === 'regular';
-  const sumOut = list => list.filter(t => isCounted(t) && t.direction === 'out').reduce((s, t) => s + t.amount, 0);
-  const sumIn = list => list.filter(t => isCounted(t) && t.direction === 'in').reduce((s, t) => s + t.amount, 0);
+  function classifyAll() {
+    cls = new Map(all.map(t => [t.id, K.classify(t, S)]));
+  }
+  const catOf = t => (cls.get(t.id) || {}).category || null;
+
+  // סכום "נטו" של תנועה מבחינת קטגוריה: הוצאה חיובית, זיכוי מוריד.
+  const signedOut = t => t.direction === 'out' ? t.amount : -t.amount;
+
+  // מחשב לחודש: סכום לכל קטגוריה, הכנסות, הוצאות, חיסכון
+  function monthTotals(m) {
+    const byCat = {};
+    let income = 0, expenses = 0, saved = 0;
+    for (const t of all) {
+      if (t.month !== m || t.kind !== 'regular') continue;
+      const id = catOf(t);
+      const c = cat(id);
+      if (!c) {                          // לא מסווג
+        const key = t.direction === 'in' ? '_unknown_in' : '_unknown_out';
+        byCat[key] = (byCat[key] || 0) + t.amount;
+        if (t.direction === 'in') income += t.amount; else expenses += t.amount;
+        continue;
+      }
+      if (c.type === 'internal') continue;
+      if (c.type === 'income') { const v = -signedOut(t); byCat[id] = (byCat[id] || 0) + v; income += v; continue; }
+      const v = signedOut(t);
+      byCat[id] = (byCat[id] || 0) + v;
+      if (c.type === 'savings') saved += v; else expenses += v;
+    }
+    return { byCat, income, expenses, saved, left: income - expenses };
+  }
 
   async function reload() {
     all = await BudgetStorage.getTransactions();
     statements = await BudgetStorage.getStatements();
     months = [...new Set(all.map(t => t.month))].sort();
     if (!months.includes(current)) current = months[months.length - 1] || null;
+    classifyAll();
     render();
   }
 
+  // ---------- ציור ----------
   function render() {
     const has = all.length > 0;
     $('#welcome').hidden = has;
     $('#dashboard').hidden = !has;
     if (!has) return;
 
-    const inMonth = all.filter(t => t.month === current);
     const idx = months.indexOf(current);
     $('#prev-month').disabled = idx <= 0;
     $('#next-month').disabled = idx >= months.length - 1;
     $('#month-label').textContent = monthName(current);
-    const lastDate = inMonth.map(t => t.date).sort().pop();
-    const isLatest = idx === months.length - 1;
-    $('#month-coverage').textContent = isLatest && lastDate ? `נתונים עד ${showDate(lastDate)}` : '';
+    const lastDate = all.filter(t => t.month === current).map(t => t.date).sort().pop();
+    $('#month-coverage').textContent = idx === months.length - 1 && lastDate ? `נתונים עד ${showDate(lastDate)}` : '';
 
-    // --- המספר הגדול ---
-    const out = sumOut(inMonth), inn = sumIn(inMonth), left = inn - out;
-    $('#hero-left').textContent = C.formatILS(left);
-    $('#hero-left').className = 'hero-value ' + (left >= 0 ? 'in' : 'neg');
-    $('#hero-in').textContent = C.formatILS(inn);
-    $('#hero-out').textContent = C.formatILS(out);
+    const reviewCount = all.filter(t => t.kind === 'regular' && (cls.get(t.id) || {}).review).length;
+    $('#review-count').textContent = reviewCount ? String(reviewCount) : '';
+    $('#review-count').hidden = !reviewCount;
 
-    // --- יצא לפי חודש (עמודות) ---
-    const perMonth = months.map(m => ({ m, v: sumOut(all.filter(t => t.month === m)) }));
-    const maxM = Math.max(1, ...perMonth.map(x => x.v));
-    $('#months-chart').replaceChildren(...perMonth.map(({ m, v }) => {
-      const col = el('button', 'vbar' + (m === current ? ' current' : ''));
-      col.type = 'button';
-      col.title = `${monthName(m)}: ${C.formatILS(v)}`;
-      const val = el('span', 'vbar-value', C.formatILS(v).replace('.00', ''));
-      const track = el('span', 'vbar-track');
-      const fill = el('span', 'vbar-fill');
-      fill.style.height = Math.max(2, Math.round(v / maxM * 100)) + '%';
-      track.append(fill);
-      col.append(val, track, el('span', 'vbar-label', shortMonth(m)));
-      col.addEventListener('click', () => { current = m; render(); });
-      return col;
-    }));
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
+    ({ summary: renderSummary, categories: renderCategories, transactions: renderTransactions, review: renderReview })[tab]();
+  }
 
-    // --- לפי חשבון (פסים אופקיים) ---
-    const accIds = [...new Set(inMonth.map(t => t.accountId))];
-    const perAcc = accIds.map(id => ({ id, v: sumOut(inMonth.filter(t => t.accountId === id)) }))
-      .filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-    const maxA = Math.max(1, ...perAcc.map(x => x.v));
-    $('#accounts-chart').replaceChildren(...perAcc.map(({ id, v }) => {
-      const row = el('div', 'hbar');
-      row.title = `${accountName(id)}: ${C.formatILS(v)}`;
-      const head = el('div', 'hbar-head');
-      head.append(el('span', null, accountName(id)), el('span', 'num', C.formatILS(v)));
-      const track = el('div', 'hbar-track');
-      const fill = el('div', 'hbar-fill');
-      fill.style.width = Math.max(1, Math.round(v / maxA * 100)) + '%';
-      track.append(fill);
-      row.append(head, track);
-      return row;
-    }));
+  function statusCell(actual, target, c, twoMonth) {
+    const td = el('td', 'bar-col');
+    if (!target) { td.append(el('span', 'hint', 'בלי יעד')); return td; }
+    // דו-חודשי: משווים את החודשיים האחרונים ליעד של חודשיים, כדי שחיוב כל חודשיים לא ייראה כחריגה
+    const a = c.type === 'bimonthly' ? twoMonth : actual;
+    const t = c.type === 'bimonthly' ? target * 2 : target;
+    const pct = a / t;
+    const savings = c.type === 'savings';
+    const over = !savings && pct > 1.01;            // סטייה של עד 1% לא נחשבת חריגה
+    const wrap = el('div', 'status');
+    const track = el('div', 'status-track');
+    const flexible = c.type === 'variable' || c.type === 'discretionary';
+    const fill = el('div', 'status-fill ' + (savings ? 'ok' : over ? 'over' : flexible && pct > 0.9 ? 'near' : 'ok'));
+    fill.style.width = Math.min(100, Math.round(pct * 100)) + '%';
+    track.append(fill);
+    const label = savings ? (pct >= 1 ? '✓ היעד הושג' : `${Math.round(pct * 100)}% מהיעד`)
+      : over ? `חריגה ${Math.round((pct - 1) * 100)}%` : `${Math.min(100, Math.round(pct * 100))}%`;
+    wrap.append(track, el('span', 'status-label ' + (over ? 'over' : ''), label));
+    if (c.type === 'bimonthly') wrap.title = 'תשלום דו-חודשי: מושווה לחודשיים האחרונים מול יעד של חודשיים';
+    td.append(wrap);
+    return td;
+  }
 
-    // --- ההוצאות הגדולות ---
-    const top = inMonth.filter(t => isCounted(t) && t.direction === 'out').sort((a, b) => b.amount - a.amount).slice(0, 6);
-    $('#top-list').replaceChildren(...top.map(t => {
-      const li = el('li');
-      const text = el('div');
-      text.append(el('span', 'top-name', t.merchant), el('span', 'top-meta', `${showDate(t.date)} · ${accountName(t.accountId)}`));
-      li.append(text, el('span', 'num', C.formatILS(t.amount)));
-      return li;
-    }));
+  function renderSummary() {
+    const cur = monthTotals(current);
+    const allTotals = months.map(monthTotals);
+    const avg = key => allTotals.reduce((s, m) => s + (m.byCat[key] || 0), 0) / months.length;
+    const prevMonth = months[months.indexOf(current) - 1];
+    const prev = prevMonth ? monthTotals(prevMonth) : { byCat: {} };
 
-    // --- חיובי אשראי מרוכזים ---
-    const settled = inMonth.filter(t => t.kind === 'card_settlement');
+    $('#hero-left').textContent = ils(cur.left);
+    $('#hero-left').className = 'hero-value ' + (cur.left >= 0 ? 'in' : 'neg');
+    $('#hero-in').textContent = ils(cur.income);
+    $('#hero-out').textContent = ils(cur.expenses);
+    $('#hero-saved').textContent = ils(cur.saved);
+    $('#avg-note').textContent = `ממוצע של ${months.length} חודשים (${months.map(shortMonth).join(', ')}). תשלומים דו-חודשיים מושווים ליעד של חודשיים, ולא נחשבים חריגה.`;
+
+    const rows = [];
+    let tTarget = 0, tActual = 0, tAvg = 0;
+    const expenseCats = S.categories.filter(c => isExpenseCat(c) || c.type === 'savings');
+    for (const c of expenseCats) {
+      const actual = cur.byCat[c.id] || 0;
+      const average = avg(c.id);
+      if (!actual && !average && !c.target) continue;
+      const tr = el('tr', c.type === 'savings' ? 'savings-row' : '');
+      const name = el('td');
+      const link = el('button', 'cat-link', c.name); link.type = 'button';
+      link.addEventListener('click', () => { const sel = $('#cat-select'); if (!sel.options.length) fillCategorySelect(sel); sel.value = c.id; tab = 'categories'; render(); });
+      name.append(link, el('span', 'type-tag', TYPE_LABEL[c.type]));
+      const gap = c.target ? actual - c.target : null;
+      const gapTd = el('td', 'num ' + (gap > 0 && c.type !== 'savings' && c.type !== 'bimonthly' ? 'over' : ''), gap === null ? '—' : (gap > 0 ? '+' : '') + ilsShort(gap));
+      tr.append(name, el('td', 'num', c.target ? ilsShort(c.target) : '—'), el('td', 'num strong', ilsShort(actual)),
+        el('td', 'num muted', ilsShort(average)), gapTd,
+        statusCell(actual, c.target, c, actual + (prev.byCat[c.id] || 0)));
+      rows.push(tr);
+      if (c.type !== 'savings') { tTarget += c.target || 0; tActual += actual; tAvg += average; }
+    }
+    if (cur.byCat._unknown_out || avg('_unknown_out')) {
+      const tr = el('tr', 'unknown-row');
+      const name = el('td');
+      const link = el('button', 'cat-link', 'לא מסווג'); link.type = 'button';
+      link.addEventListener('click', () => { tab = 'review'; render(); });
+      name.append(link, el('span', 'type-tag', 'לבדיקה'));
+      tr.append(name, el('td', 'num', '—'), el('td', 'num strong', ilsShort(cur.byCat._unknown_out || 0)), el('td', 'num muted', ilsShort(avg('_unknown_out'))), el('td', 'num', '—'), el('td', 'bar-col'));
+      rows.push(tr);
+      tActual += cur.byCat._unknown_out || 0; tAvg += avg('_unknown_out');
+    }
+    $('#goals-body').replaceChildren(...rows);
+    const foot = el('tr', 'total-row');
+    foot.append(el('td', null, 'סה"כ הוצאות (בלי חיסכון)'), el('td', 'num', ilsShort(tTarget)), el('td', 'num strong', ilsShort(tActual)),
+      el('td', 'num muted', ilsShort(tAvg)), el('td', 'num ' + (tActual > tTarget ? 'over' : ''), (tActual - tTarget > 0 ? '+' : '') + ilsShort(tActual - tTarget)), el('td'));
+    $('#goals-foot').replaceChildren(foot);
+
+    // הכנסות
+    const incRows = [];
+    for (const c of S.categories.filter(c => c.type === 'income')) {
+      const a = cur.byCat[c.id] || 0, av = avg(c.id);
+      if (!a && !av) continue;
+      const tr = el('tr'); tr.append(el('td', null, c.name), el('td', 'num strong', ilsShort(a)), el('td', 'num muted', ilsShort(av)));
+      incRows.push(tr);
+    }
+    if (cur.byCat._unknown_in || avg('_unknown_in')) {
+      const tr = el('tr', 'unknown-row'); tr.append(el('td', null, 'לא מסווג (לבדיקה)'), el('td', 'num strong', ilsShort(cur.byCat._unknown_in || 0)), el('td', 'num muted', ilsShort(avg('_unknown_in'))));
+      incRows.push(tr);
+    }
+    const tot = el('tr', 'total-row'); tot.append(el('td', null, 'סה"כ הכנסות'), el('td', 'num strong', ilsShort(cur.income)), el('td', 'num muted', ilsShort(allTotals.reduce((s, m) => s + m.income, 0) / months.length)));
+    $('#income-body').replaceChildren(...incRows, tot);
+
+    // חיובי אשראי מרוכזים
+    const settled = all.filter(t => t.month === current && t.kind === 'card_settlement');
     const checks = settled.map(t => ({ t, match: statements.find(s => s.total === t.amount) }));
     const missing = checks.filter(c => !c.match).length;
-    $('#settle-details').parentElement.hidden = settled.length === 0;
+    $('#settle-card').hidden = !settled.length;
     $('#settle-summary').textContent = missing
       ? `⚠ ${missing} חיובי אשראי בעו"ש בלי קובץ פירוט — חסר קובץ של כרטיס`
       : `✓ ${settled.length} חיובי אשראי מרוכזים בעו"ש — לכולם נקלט פירוט (לא נספרים פעמיים)`;
     $('#settle-summary').className = missing ? 'warn' : 'ok';
-    $('#settle-list').replaceChildren(...checks.map(({ t, match }) => {
-      const li = el('li', match ? 'ok' : 'warn');
-      li.textContent = `${showDate(t.date)} · ${t.merchant} · ${C.formatILS(t.amount)} — ` +
-        (match ? `הפירוט נקלט (${accountName(match.accountId)})` : 'חסר קובץ הפירוט של הכרטיס הזה');
-      return li;
-    }));
-
-    renderTable(inMonth);
+    $('#settle-list').replaceChildren(...checks.map(({ t, match }) => el('li', match ? 'ok' : 'warn',
+      `${showDate(t.date)} · ${t.merchant} · ${ils(t.amount)} — ` + (match ? `הפירוט נקלט (${accountName(match.accountId)})` : 'חסר קובץ הפירוט של הכרטיס הזה'))));
   }
 
-  function renderTable(inMonth) {
-    const accSel = $('#account-select');
-    const prev = accSel.value;
-    const accIds = [...new Set(inMonth.map(t => t.accountId))];
-    const allOpt = el('option', null, 'כל החשבונות'); allOpt.value = '';
-    accSel.replaceChildren(allOpt, ...accIds.map(id => { const o = el('option', null, accountName(id)); o.value = id; return o; }));
-    if (accIds.includes(prev)) accSel.value = prev;
-    const acc = accSel.value;
-    const rows = inMonth.filter(t => !acc || t.accountId === acc).sort((a, b) => b.date.localeCompare(a.date));
-    $('#all-tx-summary').textContent = `כל התנועות של ${monthName(current)} (${inMonth.length})`;
-    $('#tx-table tbody').replaceChildren(...rows.map(t => {
-      const tr = el('tr', t.kind === 'card_settlement' ? 'muted' : '');
-      const amount = (t.direction === 'in' ? '+' : '') + C.formatILS(t.amount);
-      tr.append(
-        el('td', 'date', showDate(t.date)),
-        el('td', null, t.merchant),
-        el('td', 'acc', accountName(t.accountId)),
-        el('td', 'num ' + (t.direction === 'in' ? 'in' : ''), amount),
-        el('td', 'notes', [t.hint, t.notes].filter(Boolean).join(' · ')),
-      );
+  function fillCategorySelect(select, { includeAll = false, includeNone = false } = {}) {
+    const prev = select.value;
+    const opts = [];
+    if (includeAll) { const o = el('option', null, 'הכול'); o.value = ''; opts.push(o); }
+    if (includeNone) { const o = el('option', null, 'בחרו קטגוריה…'); o.value = ''; opts.push(o); }
+    const groups = [['הוצאות', c => isExpenseCat(c)], ['חיסכון והעברות', c => c.type === 'savings' || c.type === 'internal'], ['הכנסות', c => c.type === 'income']];
+    for (const [label, f] of groups) {
+      const g = el('optgroup'); g.label = label;
+      for (const c of S.categories.filter(f)) { const o = el('option', null, c.name); o.value = c.id; g.append(o); }
+      opts.push(g);
+    }
+    select.replaceChildren(...opts);
+    if ([...select.options].some(o => o.value === prev)) select.value = prev;
+  }
+
+  function renderCategories() {
+    const sel = $('#cat-select');
+    if (!sel.options.length) fillCategorySelect(sel);
+    const id = sel.value || 'groceries';
+    sel.value = id;
+    const c = cat(id);
+    $('#cat-desc').textContent = c ? `${TYPE_LABEL[c.type]}${c.desc ? ' · ' + c.desc : ''}${c.target ? ' · יעד חודשי ' + ilsShort(c.target) : ''}` : '';
+    const sign = c && c.type === 'income' ? -1 : 1;
+    const per = months.map(m => ({ m, v: sign * all.filter(t => t.month === m && t.kind === 'regular' && catOf(t) === id).reduce((s, t) => s + signedOut(t), 0) }));
+    const target = c ? c.target : 0;
+    const max = Math.max(1, target, ...per.map(x => x.v));
+    const chart = $('#cat-chart');
+    chart.replaceChildren(...per.map(({ m, v }) => {
+      const col = el('button', 'vbar' + (m === current ? ' current' : '')); col.type = 'button';
+      col.title = `${monthName(m)}: ${ils(v)}${target ? ' · יעד ' + ilsShort(target) : ''}`;
+      const track = el('span', 'vbar-track');
+      const fill = el('span', 'vbar-fill' + (target && v > target ? ' over' : ''));
+      fill.style.height = Math.max(1, Math.round(Math.max(0, v) / max * 100)) + '%';
+      track.append(fill);
+      if (target) { const line = el('span', 'target-line'); line.style.bottom = Math.round(target / max * 100) + '%'; track.append(line); }
+      col.append(el('span', 'vbar-value', ilsShort(v)), track, el('span', 'vbar-label', shortMonth(m)));
+      col.addEventListener('click', () => { current = m; render(); });
+      return col;
+    }));
+    const tx = all.filter(t => t.month === current && t.kind === 'regular' && catOf(t) === id).sort((a, b) => b.amount - a.amount);
+    $('#cat-tx-title').textContent = `${catName(id)} ב${monthName(current)} (${tx.length})`;
+    $('#cat-tx').replaceChildren(...tx.map(t => {
+      const tr = el('tr');
+      tr.append(el('td', 'date', showDate(t.date)), el('td', null, t.merchant), el('td', 'acc', accountName(t.accountId)),
+        el('td', 'num ' + (t.direction === 'in' ? 'in' : ''), (t.direction === 'in' ? '+' : '') + ils(t.amount)));
       return tr;
     }));
   }
 
-  async function handleFiles(files) {
-    const results = $('#import-results');
-    results.replaceChildren();
-    const box = el('div', 'card import-box');
-    const head = el('div', 'import-head');
-    const close = el('button', 'link-btn', 'סגירה'); close.type = 'button';
-    close.addEventListener('click', () => results.replaceChildren());
-    head.append(el('strong', null, 'קליטת קבצים'), close);
-    box.append(head);
-    results.append(box);
+  function categoryPicker(t) {
+    const s = el('select', 'cat-pick');
+    fillCategorySelect(s, { includeNone: true });
+    s.value = catOf(t) || '';
+    s.addEventListener('change', () => { if (s.value) setCategory(t, s.value); });
+    return s;
+  }
 
+  function setCategory(t, categoryId) {
+    const { generic } = K.learn(t, categoryId, S);
+    BudgetSettings.save(S);
+    classifyAll();
+    toast(generic
+      ? `נשמר: "${t.merchant}" בסכום ${ils(t.amount)} ← ${catName(categoryId)}. בפעם הבאה העברה כזו תסווג לבד.`
+      : `נשמר: "${t.merchant}" ← ${catName(categoryId)}. מעכשיו זה יסווג לבד.`);
+    render();
+  }
+
+  function renderTransactions() {
+    const accSel = $('#account-select');
+    const inMonth = all.filter(t => t.month === current);
+    const prevAcc = accSel.value;
+    const accIds = [...new Set(inMonth.map(t => t.accountId))];
+    const allOpt = el('option', null, 'כל החשבונות'); allOpt.value = '';
+    accSel.replaceChildren(allOpt, ...accIds.map(id => { const o = el('option', null, accountName(id)); o.value = id; return o; }));
+    if (accIds.includes(prevAcc)) accSel.value = prevAcc;
+    const catSel = $('#tx-cat-filter');
+    if (!catSel.options.length) fillCategorySelect(catSel, { includeAll: true });
+    const acc = accSel.value, cf = catSel.value;
+    const rows = inMonth.filter(t => (!acc || t.accountId === acc) && (!cf || catOf(t) === cf)).sort((a, b) => b.date.localeCompare(a.date));
+    $('#tx-table tbody').replaceChildren(...rows.map(t => {
+      const tr = el('tr', t.kind === 'card_settlement' ? 'muted' : '');
+      const catTd = el('td');
+      if (t.kind === 'card_settlement') catTd.append(el('span', 'hint', 'חיוב אשראי מרוכז · לא נספר'));
+      else catTd.append(categoryPicker(t));
+      tr.append(el('td', 'date', showDate(t.date)), el('td', null, t.merchant),
+        el('td', 'num ' + (t.direction === 'in' ? 'in' : ''), (t.direction === 'in' ? '+' : '') + ils(t.amount)),
+        catTd, el('td', 'acc', accountName(t.accountId)));
+      return tr;
+    }));
+  }
+
+  function renderReview() {
+    const rows = all.filter(t => t.kind === 'regular' && (cls.get(t.id) || {}).review).sort((a, b) => b.date.localeCompare(a.date));
+    $('#review-empty').hidden = rows.length > 0;
+    $('#review-body').replaceChildren(...rows.map(t => {
+      const tr = el('tr');
+      const suggestion = catOf(t);
+      const actions = el('td');
+      if (suggestion) {
+        const ok = el('button', 'secondary-btn small', 'אישור'); ok.type = 'button';
+        ok.title = `לאשר: ${catName(suggestion)}`;
+        ok.addEventListener('click', () => setCategory(t, suggestion));
+        actions.append(ok);
+      }
+      const name = el('td'); name.append(el('span', null, t.merchant), el('span', 'top-meta', accountName(t.accountId)));
+      tr.append(el('td', 'date', showDate(t.date)), name,
+        el('td', 'num ' + (t.direction === 'in' ? 'in' : ''), (t.direction === 'in' ? '+' : '') + ils(t.amount)),
+        (() => { const td = el('td'); td.append(categoryPicker(t)); return td; })(), actions);
+      return tr;
+    }));
+  }
+
+  let toastTimer = null;
+  function toast(text) {
+    const t = $('#toast'); t.textContent = text; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+  }
+
+  // ---------- העלאת קבצים: סיכום קצר בלבד ----------
+  async function handleFiles(files) {
+    const status = $('#import-status');
+    status.hidden = false;
+    status.className = 'import-status';
+    status.textContent = `קורא ${files.length} קבצים…`;
     const existing = new Set(all.map(t => t.id));
-    let newest = null;
+    let okFiles = 0, fresh = 0, dups = 0, newest = null;
+    const problems = [], newAccounts = [];
     for (const file of files) {
-      const item = el('div', 'result');
-      item.append(el('span', 'file-name', file.name), el('span', 'status', ' · קורא…'));
-      box.append(item);
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const input = await BudgetLoaders.loadFile(file.name, bytes, env);
         const r = BudgetImporter.analyze(input, S, existing);
-        if (!r.ok) { item.classList.add('error'); item.querySelector('.status').textContent = ' · ' + r.error; continue; }
+        if (!r.ok) { problems.push(`${file.name}: ${r.error}`); continue; }
         await BudgetStorage.addTransactions(r.fresh);
         await BudgetStorage.addStatements(r.statements);
-        r.fresh.forEach(t => { existing.add(t.id); if (!newest || t.month > newest) newest = t.month; });
         if (r.account.isNew && !S.accounts.some(a => a.id === r.account.id)) {
           const { isNew, ...acc } = r.account;
-          S.accounts.push(acc);
-          BudgetSettings.save(S);
-          item.append(el('div', 'new-acc', `＋ נוסף חשבון חדש: ${acc.name}. אפשר לשנות לו שם בהגדרות (⚙).`));
+          S.accounts.push(acc); BudgetSettings.save(S); newAccounts.push(acc.name);
         }
-        const parts = [
-          r.account.name,
-          `${r.fresh.length} תנועות חדשות`,
-          r.duplicates.length ? `${r.duplicates.length} כבר היו` : null,
-        ].filter(Boolean);
-        item.querySelector('.status').textContent = ' · ' + parts.join(' · ');
-        item.classList.add('ok');
-        for (const w of r.warnings) item.append(el('div', 'warning', '⚠ ' + w));
+        r.fresh.forEach(t => { existing.add(t.id); if (!newest || t.month > newest) newest = t.month; });
+        okFiles++; fresh += r.fresh.length; dups += r.duplicates.length;
+        for (const w of r.warnings) problems.push(`${file.name}: ${w}`);
       } catch (e) {
         console.error(e);
-        item.classList.add('error');
-        item.querySelector('.status').textContent = ' · משהו השתבש בקריאת הקובץ: ' + e.message;
+        problems.push(`${file.name}: משהו השתבש בקריאת הקובץ (${e.message})`);
       }
     }
+    const parts = [`✓ ${okFiles} מתוך ${files.length} קבצים נקלטו`, `${fresh} תנועות חדשות`];
+    if (dups) parts.push(`${dups} כבר היו ודילגתי עליהן`);
+    if (newAccounts.length) parts.push(`נוספו ${newAccounts.length} חשבונות (אפשר לשנות שמות ב-⚙)`);
+    status.replaceChildren(el('span', null, parts.join(' · ')));
+    if (problems.length) {
+      status.classList.add('has-problems');
+      const d = el('details'); d.append(el('summary', null, `⚠ ${problems.length} הערות`));
+      const ul = el('ul'); problems.forEach(p => ul.append(el('li', null, p))); d.append(ul);
+      status.append(d);
+    }
+    const close = el('button', 'link-btn', '✕'); close.type = 'button'; close.setAttribute('aria-label', 'סגירה');
+    close.addEventListener('click', () => { status.hidden = true; });
+    status.append(close);
     if (newest) current = newest;
     await reload();
   }
 
-  // --- חיבורים למסך ---
-  const lw = document.getElementById('load-warning'); if (lw) lw.remove();
-
-  // --- מסך ההגדרות ---
+  // ---------- הגדרות ----------
   function openSettings() {
     $('#set-name').value = S.household.name || '';
     $('#set-members').value = (S.household.members || []).join(', ');
     $('#settings-msg').textContent = '';
+    renderTargetsEdit();
     renderAccountsEdit();
     $('#settings-panel').hidden = false;
     $('#settings-panel').scrollIntoView({ behavior: 'smooth' });
   }
+  function renderTargetsEdit() {
+    $('#set-targets').replaceChildren(...S.categories.filter(c => isExpenseCat(c) || c.type === 'savings').map(c => {
+      const row = el('label', 'target-row');
+      const inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.inputMode = 'numeric';
+      inp.value = c.target ? String(c.target / 100) : ''; inp.placeholder = 'בלי יעד'; inp.dataset.id = c.id; inp.className = 'target-input';
+      row.append(el('span', null, c.name), inp);
+      return row;
+    }));
+  }
   function renderAccountsEdit() {
     const box = $('#set-accounts');
     if (!S.accounts.length) { box.replaceChildren(el('p', 'hint', 'עוד אין חשבונות. הם יופיעו כאן אחרי שתעלו קובץ.')); return; }
-    const members = (S.household.members || []);
+    const members = S.household.members || [];
     box.replaceChildren(...S.accounts.map(a => {
       const row = el('div', 'acc-row');
       const name = el('input'); name.type = 'text'; name.value = a.name; name.maxLength = 60; name.dataset.id = a.id; name.className = 'acc-name';
@@ -225,6 +398,9 @@
   function collectSettings() {
     S.household.name = $('#set-name').value.trim() || BUDGET_DEFAULTS.household.name;
     S.household.members = $('#set-members').value.split(/[,،]/).map(x => x.trim()).filter(Boolean);
+    for (const inp of document.querySelectorAll('.target-input')) {
+      const c = cat(inp.dataset.id); if (c) c.target = inp.value ? Math.round(parseFloat(inp.value) * 100) : 0;
+    }
     for (const inp of document.querySelectorAll('.acc-name')) {
       const a = S.accounts.find(x => x.id === inp.dataset.id); if (a && inp.value.trim()) a.name = inp.value.trim();
     }
@@ -232,14 +408,26 @@
       const a = S.accounts.find(x => x.id === sel.dataset.id); if (a) a.owner = sel.value;
     }
   }
-  function applyHousehold() {
-    $('#household-name').textContent = S.household.name;
-    document.title = S.household.name;
-  }
+  function applyHousehold() { $('#household-name').textContent = S.household.name; document.title = S.household.name; }
+
+  // ---------- חיבורים ----------
+  const lw = document.getElementById('load-warning'); if (lw) lw.remove();
+  applyHousehold();
+  $('#file-input').addEventListener('change', e => { handleFiles([...e.target.files]); e.target.value = ''; });
+  const dz = $('#drop-zone');
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); document.body.classList.remove('dragging'); }));
+  dz.addEventListener('drop', e => { if (e.dataTransfer.files.length) handleFiles([...e.dataTransfer.files]); });
+  $('#prev-month').addEventListener('click', () => { const i = months.indexOf(current); if (i > 0) { current = months[i - 1]; render(); } });
+  $('#next-month').addEventListener('click', () => { const i = months.indexOf(current); if (i < months.length - 1) { current = months[i + 1]; render(); } });
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); }));
+  $('#cat-select').addEventListener('change', render);
+  $('#account-select').addEventListener('change', render);
+  $('#tx-cat-filter').addEventListener('change', render);
   $('#open-settings').addEventListener('click', () => $('#settings-panel').hidden ? openSettings() : ($('#settings-panel').hidden = true));
   $('#close-settings').addEventListener('click', () => { $('#settings-panel').hidden = true; });
   $('#save-settings').addEventListener('click', () => {
-    collectSettings(); BudgetSettings.save(S); applyHousehold(); renderAccountsEdit(); render();
+    collectSettings(); BudgetSettings.save(S); applyHousehold(); renderAccountsEdit(); classifyAll(); render();
     $('#settings-msg').textContent = '✓ נשמר במכשיר הזה';
   });
   $('#export-settings').addEventListener('click', () => {
@@ -255,23 +443,16 @@
     if (!f) return;
     try {
       S = BudgetSettings.fromText(await f.text());
-      BudgetSettings.save(S); applyHousehold(); openSettings(); render();
+      BudgetSettings.save(S); applyHousehold(); openSettings(); classifyAll();
+      $('#cat-select').replaceChildren(); $('#tx-cat-filter').replaceChildren();
+      render();
       $('#settings-msg').textContent = '✓ ההגדרות נטענו מהקובץ';
     } catch (err) { $('#settings-msg').textContent = '⚠ ' + err.message; }
   });
-  applyHousehold();
-  $('#file-input').addEventListener('change', e => { handleFiles([...e.target.files]); e.target.value = ''; });
-  const dz = $('#drop-zone');
-  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add('dragging'); }));
-  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); document.body.classList.remove('dragging'); }));
-  dz.addEventListener('drop', e => handleFiles([...e.dataTransfer.files]));
-  $('#prev-month').addEventListener('click', () => { const i = months.indexOf(current); if (i > 0) { current = months[i - 1]; render(); } });
-  $('#next-month').addEventListener('click', () => { const i = months.indexOf(current); if (i < months.length - 1) { current = months[i + 1]; render(); } });
-  $('#account-select').addEventListener('change', () => renderTable(all.filter(t => t.month === current)));
   $('#clear-all').addEventListener('click', async () => {
-    if (!confirm('למחוק את כל התנועות שנשמרו במכשיר הזה? אי אפשר לבטל.')) return;
+    if (!confirm('למחוק את כל התנועות שנשמרו במכשיר הזה? ההגדרות והסיווגים שלמדתם נשארים. אי אפשר לבטל.')) return;
     await BudgetStorage.clearAll();
-    $('#import-results').replaceChildren();
+    $('#import-status').hidden = true;
     await reload();
   });
 
