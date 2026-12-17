@@ -108,13 +108,14 @@
     const over = !savings && pct > 1.01;            // סטייה של עד 1% לא נחשבת חריגה
     const wrap = el('div', 'status');
     const track = el('div', 'status-track');
-    const flexible = c.type === 'variable' || c.type === 'discretionary';
-    const fill = el('div', 'status-fill ' + (savings ? 'ok' : over ? 'over' : flexible && pct > 0.9 ? 'near' : 'ok'));
+    // בתוך היעד = ירוק (תקין). חריגה = אדום. חיסכון שעוד לא הגיע ליעד = אפור.
+    const state = savings ? (pct >= 1 ? 'ok' : 'pending') : over ? 'over' : 'ok';
+    const fill = el('div', 'status-fill ' + state);
     fill.style.width = Math.min(100, Math.round(pct * 100)) + '%';
     track.append(fill);
     const label = savings ? (pct >= 1 ? '✓ היעד הושג' : `${Math.round(pct * 100)}% מהיעד`)
-      : over ? `חריגה ${Math.round((pct - 1) * 100)}%` : `${Math.min(100, Math.round(pct * 100))}%`;
-    wrap.append(track, el('span', 'status-label ' + (over ? 'over' : ''), label));
+      : over ? `חריגה ${Math.round((pct - 1) * 100)}%` : `✓ תקין · ${Math.round(pct * 100)}%`;
+    wrap.append(track, el('span', 'status-label ' + state, label));
     if (c.type === 'bimonthly') wrap.title = 'תשלום דו-חודשי: מושווה לחודשיים האחרונים מול יעד של חודשיים';
     td.append(wrap);
     return td;
@@ -147,7 +148,7 @@
       link.addEventListener('click', () => { const sel = $('#cat-select'); if (!sel.options.length) fillCategorySelect(sel); sel.value = c.id; tab = 'categories'; render(); });
       name.append(link, el('span', 'type-tag', TYPE_LABEL[c.type]));
       const gap = c.target ? actual - c.target : null;
-      const gapTd = el('td', 'num ' + (gap > 0 && c.type !== 'savings' && c.type !== 'bimonthly' ? 'over' : ''), gap === null ? '—' : (gap > 0 ? '+' : '') + ilsShort(gap));
+      const gapTd = el('td', 'num ' + (gap === null || c.type === 'savings' || c.type === 'bimonthly' ? '' : gap > c.target * 0.01 ? 'over' : 'ok'), gap === null ? '—' : (gap > 0 ? '+' : '') + ilsShort(gap));
       tr.append(name, el('td', 'num', c.target ? ilsShort(c.target) : '—'), el('td', 'num strong', ilsShort(actual)),
         el('td', 'num muted', ilsShort(average)), gapTd,
         statusCell(actual, c.target, c, actual + (prev.byCat[c.id] || 0)));

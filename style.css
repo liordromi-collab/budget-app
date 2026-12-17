@@ -158,11 +158,13 @@ td.num.over, .goals td.over { color: var(--neg); font-weight: 600; }
 .status { display: flex; align-items: center; gap: 6px; }
 .status-track { flex: 1; height: 8px; background: #f0efea; border-radius: 4px; overflow: hidden; }
 .status-fill { height: 100%; border-radius: 4px; }
-.status-fill.ok { background: var(--accent); }
-.status-fill.near { background: #c08a1e; }
+.status-fill.ok { background: var(--in); }
+.status-fill.pending { background: #9ca3af; }
 .status-fill.over { background: var(--neg); }
 .status-label { font-size: .75rem; color: var(--muted); white-space: nowrap; min-width: 62px; }
 .status-label.over { color: var(--neg); font-weight: 600; }
+.status-label.ok { color: var(--in); font-weight: 600; }
+td.num.ok { color: var(--in); }
 .total-row td { border-top: 2px solid var(--line); font-weight: 600; }
 .savings-row td { background: #f6faf8; }
 .unknown-row td { background: #fffaf0; }
