@@ -194,3 +194,8 @@ td.num.ok { color: var(--in); }
   .tab { padding: 8px 10px; }
   .cat-pick { max-width: 130px; }
 }
+.check { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); margin-top: 10px; }
+.vault-pass { background: var(--sand); padding: 12px 14px; margin-top: 12px; border-radius: 2px; }
+.vault-pass p { margin: 0; font-weight: 600; }
+.vault-pass .primary-btn { margin-top: 12px; }
+#sync-btn.syncing { opacity: .5; }

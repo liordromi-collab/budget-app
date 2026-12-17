@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- מנעול: הדף יכול לדבר רק עם הכתובת שלו עצמו (כדי להתעדכן), ולא עם שום אתר אחר. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>התקציב של הבית</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#D97757">
@@ -25,6 +25,7 @@
       <p class="privacy">🔒 הכול נשאר במכשיר הזה</p>
     </div>
     <div class="top-actions">
+      <button id="sync-btn" class="icon-btn" type="button" title="סנכרון עם גוגל דרייב" aria-label="סנכרון עם גוגל דרייב" hidden>☁</button>
       <button id="open-settings" class="icon-btn" type="button" title="הגדרות" aria-label="הגדרות">⚙</button>
       <label class="upload-btn" for="file-input">＋ העלאת קבצים</label>
     </div>
@@ -40,7 +41,7 @@
         <h2>הגדרות הבית</h2>
         <button id="close-settings" class="link-btn" type="button">סגירה</button>
       </div>
-      <p class="hint">ההגדרות נשמרות רק במכשיר הזה. הן לא חלק מהקוד ולא עולות לאינטרנט.</p>
+      <p class="hint">ההגדרות נשמרות במכשיר הזה. הן לא חלק מהקוד. אם מחברים את הדרייב, הן נשמרות שם מוצפנות יחד עם הנתונים.</p>
       <label class="field">שם הבית
         <input id="set-name" type="text" maxlength="60">
       </label>
@@ -52,6 +53,27 @@
       <h3>חשבונות וכרטיסים</h3>
       <p class="hint">חשבון או כרטיס חדש נוסף לבד בפעם הראשונה שמעלים קובץ שלו. כאן אפשר לתת לו שם ולבחור של מי הוא.</p>
       <div id="set-accounts" class="accounts-edit"></div>
+      <h3 id="drive-title">גיבוי וסנכרון בגוגל דרייב</h3>
+      <p class="hint">הנתונים נשמרים בדרייב שלכם כקובץ אחד מוצפן בסיסמה שרק אתם יודעים. כך אפשר לראות אותם גם בטלפון. האפליקציה רואה בדרייב רק את הקובץ שהיא עצמה יצרה.</p>
+      <label class="field">Google Client ID (מההגדרה החד-פעמית בגוגל)
+        <input id="set-client-id" type="text" dir="ltr" placeholder="....apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      </label>
+      <div id="vault-pass" class="vault-pass" hidden>
+        <p id="vault-pass-msg"></p>
+        <label class="field">סיסמה
+          <input id="vault-password" type="password" autocomplete="new-password">
+        </label>
+        <label class="field" id="vault-confirm-wrap">שוב, לאימות
+          <input id="vault-password2" type="password" autocomplete="new-password">
+        </label>
+        <label class="check"><input id="vault-remember" type="checkbox" checked> לזכור במכשיר הזה (לא צריך להקליד בכל פעם)</label>
+        <button id="vault-ok" class="primary-btn" type="button">המשך</button>
+      </div>
+      <div class="settings-actions">
+        <button id="drive-sync" class="secondary-btn" type="button">התחברות וסנכרון</button>
+        <button id="drive-forget" class="link-btn" type="button">ניתוק המכשיר הזה</button>
+      </div>
+      <p id="drive-msg" class="hint"></p>
       <div class="settings-actions">
         <button id="save-settings" class="primary-btn" type="button">שמירה</button>
         <button id="export-settings" class="secondary-btn" type="button">שמירת ההגדרות לקובץ</button>
@@ -184,18 +206,20 @@
     </div>
   </main>
 
-  <script src="lib/pdf.worker.min.js?v=7"></script>
-  <script src="lib/pdf.min.js?v=7"></script>
-  <script src="settings.js?v=7"></script>
-  <script src="js/core.js?v=7"></script>
-  <script src="js/settings-store.js?v=7"></script>
-  <script src="js/classify.js?v=7"></script>
-  <script src="js/loaders.js?v=7"></script>
-  <script src="js/parsers/leumi-card-html.js?v=7"></script>
-  <script src="js/parsers/isracard-pdf.js?v=7"></script>
-  <script src="js/parsers/leumi-bank-pdf.js?v=7"></script>
-  <script src="js/importer.js?v=7"></script>
-  <script src="js/storage.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="lib/pdf.worker.min.js?v=8"></script>
+  <script src="lib/pdf.min.js?v=8"></script>
+  <script src="settings.js?v=8"></script>
+  <script src="js/core.js?v=8"></script>
+  <script src="js/settings-store.js?v=8"></script>
+  <script src="js/classify.js?v=8"></script>
+  <script src="js/loaders.js?v=8"></script>
+  <script src="js/parsers/leumi-card-html.js?v=8"></script>
+  <script src="js/parsers/isracard-pdf.js?v=8"></script>
+  <script src="js/parsers/leumi-bank-pdf.js?v=8"></script>
+  <script src="js/importer.js?v=8"></script>
+  <script src="js/storage.js?v=8"></script>
+  <script src="js/vault.js?v=8"></script>
+  <script src="js/drive.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

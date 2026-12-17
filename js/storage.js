@@ -1,12 +1,11 @@
 // =====================================================================
 //  storage.js — שמירה בתוך הדפדפן (IndexedDB), במכשיר הזה בלבד.
-//  בשלב הזה הנתונים עוד לא מוצפנים. ההצפנה והגיבוי ל-Google Drive
-//  ייכנסו בשלב "הכספת".
+//  העותק בדרייב מוצפן בסיסמה (ראו vault.js ו-drive.js).
 // =====================================================================
 (function (root) {
   'use strict';
   const DB_NAME = 'budget-app';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let dbPromise = null;
 
   function open() {
@@ -17,6 +16,8 @@
         const db = req.result;
         if (!db.objectStoreNames.contains('transactions')) db.createObjectStore('transactions', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('statements')) db.createObjectStore('statements', { keyPath: 'id' });
+        // מפתח ההצפנה (אם בחרו לזכור במכשיר) ומזהה הקובץ בדרייב. המפתח לא ניתן לייצוא.
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -45,5 +46,8 @@
     addTransactions: items => putMany('transactions', items),
     addStatements: items => putMany('statements', items),
     clearAll: async () => { await clear('transactions'); await clear('statements'); },
+    getMeta: async id => (await getAll('meta')).find(m => m.id === id) || null,
+    putMeta: item => putMany('meta', [item]),
+    deleteMeta: id => tx('meta', 'readwrite', s => s.delete(id)),
   };
 })(window);

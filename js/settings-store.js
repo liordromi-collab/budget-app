@@ -28,7 +28,25 @@
     try { return merge(JSON.parse(localStorage.getItem(KEY))); }
     catch (e) { return merge(null); }
   }
-  function save(settings) { localStorage.setItem(KEY, JSON.stringify(settings)); }
+  function save(settings, { touch = true } = {}) {
+    if (touch) settings.updatedAt = new Date().toISOString();
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  }
+
+  // איחוד שתי גרסאות הגדרות: base קובעת (יעדים, שמות, קטגוריות),
+  // ומה שנלמד ב-other (סיווגים, כללים, חשבונות) נוסף ולא נמחק.
+  function combine(base, other) {
+    if (!other) return base;
+    const out = clone(base);
+    const key = r => JSON.stringify([r.match, r.direction || '', r.amount || '', r.account || '']);
+    const have = new Set(out.merchantRules.map(key));
+    for (const r of other.merchantRules || []) if (!have.has(key(r))) { out.merchantRules.push(r); have.add(key(r)); }
+    out.txOverrides = { ...(other.txOverrides || {}), ...out.txOverrides };
+    const ids = new Set(out.accounts.map(a => a.id));
+    for (const a of other.accounts || []) if (!ids.has(a.id)) out.accounts.push(a);
+    if (!out.google && other.google) out.google = other.google;
+    return out;
+  }
 
   // טעינת קובץ הגדרות (למשל זה ש-Claude הכין בערכת ההתחלה)
   function fromText(text) {
@@ -41,5 +59,5 @@
     return merge(data);
   }
 
-  root.BudgetSettings = { load, save, fromText, merge };
+  root.BudgetSettings = { load, save, fromText, merge, combine };
 })(typeof window !== 'undefined' ? window : globalThis);

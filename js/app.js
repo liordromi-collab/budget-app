@@ -266,6 +266,7 @@
       ? `נשמר: "${t.merchant}" בסכום ${ils(t.amount)} ← ${catName(categoryId)}. בפעם הבאה העברה כזו תסווג לבד.`
       : `נשמר: "${t.merchant}" ← ${catName(categoryId)}. מעכשיו זה יסווג לבד.`);
     render();
+    syncSoon();
   }
 
   function renderTransactions() {
@@ -368,12 +369,14 @@
     status.append(close);
     if (newest) current = newest;
     await reload();
+    if (fresh) syncSoon();
   }
 
   // ---------- הגדרות ----------
   function openSettings() {
     $('#set-name').value = S.household.name || '';
     $('#set-members').value = (S.household.members || []).join(', ');
+    $('#set-client-id').value = (S.google && S.google.clientId) || '';
     $('#settings-msg').textContent = '';
     renderTargetsEdit();
     renderAccountsEdit();
@@ -416,6 +419,9 @@
     for (const sel of document.querySelectorAll('.acc-owner')) {
       const a = S.accounts.find(x => x.id === sel.dataset.id); if (a) a.owner = sel.value;
     }
+    const cid = $('#set-client-id').value.trim();
+    S.google = cid ? { clientId: cid } : undefined;
+    updateDriveUi();
   }
   function applyHousehold() { $('#household-name').textContent = S.household.name; document.title = S.household.name; }
 
@@ -449,8 +455,8 @@
   });
   async function loadSettingsFile(f) {
     try {
-      S = BudgetSettings.fromText(await f.text());
-      BudgetSettings.save(S); applyHousehold(); openSettings(); classifyAll();
+      S = BudgetSettings.combine(BudgetSettings.fromText(await f.text()), S); // מה שנלמד במכשיר הזה נשמר
+      BudgetSettings.save(S); applyHousehold(); openSettings(); classifyAll(); updateDriveUi();
       $('#cat-select').replaceChildren(); $('#tx-cat-filter').replaceChildren();
       render();
       $('#settings-msg').textContent = '✓ ההגדרות נטענו מהקובץ';
@@ -468,7 +474,128 @@
     await reload();
   });
 
+
+  // ---------- גיבוי וסנכרון מוצפן בגוגל דרייב ----------
+  // הסדר: התחברות לגוגל → הורדת הקובץ המוצפן (אם יש) → פענוח בסיסמה →
+  // איחוד עם מה שיש במכשיר → הצפנה מחדש → העלאה. גוגל רואה רק טקסט מוצפן.
+  let vaultKey = null;          // המפתח בזיכרון (או מ-IndexedDB אם בחרו לזכור)
+  let syncing = false, syncTimer = null;
+  const clientId = () => S.google && S.google.clientId;
+  const driveMsg = (text) => { $('#drive-msg').textContent = text; };
+
+  function updateDriveUi() {
+    const on = !!clientId();
+    $('#sync-btn').hidden = !on;
+    $('#drive-sync').textContent = BudgetDrive.token() ? 'סנכרון עכשיו' : 'התחברות וסנכרון';
+  }
+
+  function askPassword(isNew, message) {
+    return new Promise(resolve => {
+      openSettings();
+      const box = $('#vault-pass');
+      box.hidden = false;
+      $('#vault-pass-msg').textContent = message;
+      $('#vault-confirm-wrap').hidden = !isNew;
+      $('#vault-password').value = ''; $('#vault-password2').value = '';
+      $('#drive-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => $('#vault-password').focus(), 300);
+      $('#vault-ok').onclick = () => {
+        const p1 = $('#vault-password').value, p2 = $('#vault-password2').value;
+        if (p1.length < 8) { $('#vault-pass-msg').textContent = 'סיסמה של 8 תווים לפחות, בבקשה.'; return; }
+        if (isNew && p1 !== p2) { $('#vault-pass-msg').textContent = 'שתי הסיסמאות לא זהות.'; return; }
+        box.hidden = true;
+        resolve({ password: p1, remember: $('#vault-remember').checked });
+      };
+    });
+  }
+
+  async function rememberKey(k, remember) {
+    vaultKey = k;
+    if (remember) await BudgetStorage.putMeta({ id: 'vault-key', key: k.key, salt: k.salt, iter: k.iter });
+    else await BudgetStorage.deleteMeta('vault-key');
+  }
+
+  async function sync({ interactive = false } = {}) {
+    if (syncing) return;
+    if (!clientId()) { if (interactive) { openSettings(); driveMsg('קודם צריך להדביק כאן את ה-Client ID מגוגל ולשמור.'); } return; }
+    if (!BudgetDrive.token()) { if (interactive) BudgetDrive.signIn(clientId(), 'sync'); return; }
+    syncing = true; $('#sync-btn').classList.add('syncing'); driveMsg('מסנכרן…');
+    try {
+      if (!vaultKey) { const m = await BudgetStorage.getMeta('vault-key'); if (m) vaultKey = m; }
+      const file = await BudgetDrive.findFile();
+      const remote = file ? await BudgetDrive.download(file.id) : null;
+      let data = null;
+      if (remote) {
+        if (!vaultKey || vaultKey.salt !== remote.salt) {
+          if (!interactive) { driveMsg('צריך להקליד את הסיסמה כדי לסנכרן.'); return; }
+          let msg = 'יש כבר נתונים מוצפנים בדרייב. הקלידו את הסיסמה שבחרתם.';
+          for (;;) {
+            const { password, remember } = await askPassword(false, msg);
+            const k = await BudgetVault.keyForFile(password, remote);
+            try { data = await BudgetVault.decrypt(remote, k); await rememberKey(k, remember); break; }
+            catch (e) { msg = 'הסיסמה לא נכונה. נסו שוב.'; }
+          }
+        } else data = await BudgetVault.decrypt(remote, vaultKey);
+      } else if (!vaultKey) {
+        if (!interactive) return;
+        const { password, remember } = await askPassword(true,
+          'בחרו סיסמה לנתונים. בלעדיה אי אפשר לפתוח את הקובץ, גם לא אנחנו ולא גוגל. כדאי לשמור אותה במקום בטוח, כי אין דרך לשחזר אותה.');
+        await rememberKey(await BudgetVault.newKey(password), remember);
+      }
+      // איחוד: תנועות לפי מזהה (אין כפילויות), הגדרות לפי מה שעודכן אחרון
+      if (data) {
+        await BudgetStorage.addTransactions(data.transactions || []);
+        await BudgetStorage.addStatements(data.statements || []);
+        if (data.settings) {
+          // מכשיר שעוד לא סונכרן מקבל את ההגדרות מהדרייב. אחרת: מי ששונה אחרון קובע.
+          const localChanged = S.lastSync && (S.updatedAt || '') > S.lastSync;
+          const remoteNewer = !S.lastSync || !localChanged || (data.settings.updatedAt || '') > (S.updatedAt || '');
+          S = remoteNewer ? BudgetSettings.combine(BudgetSettings.merge(data.settings), S) : BudgetSettings.combine(S, BudgetSettings.merge(data.settings));
+          if (!S.google) S.google = { clientId: clientId() || data.settings.google?.clientId };
+          BudgetSettings.save(S, { touch: false }); applyHousehold();
+          $('#cat-select').replaceChildren(); $('#tx-cat-filter').replaceChildren();
+        }
+      }
+      S.lastSync = S.updatedAt = new Date().toISOString();
+      BudgetSettings.save(S, { touch: false });
+      await reload();
+      const payload = { transactions: all, statements, settings: S, savedAt: S.lastSync };
+      await BudgetDrive.upload(await BudgetVault.encrypt(payload, vaultKey), file && file.id);
+      const time = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      driveMsg(`✓ סונכרן עם הדרייב ב-${time}. ${all.length} תנועות.`);
+      $('.privacy').textContent = '🔒 מוצפן · מגובה בדרייב שלכם';
+    } catch (e) {
+      console.error(e);
+      if (e.needsSignIn && interactive) { BudgetDrive.signIn(clientId(), 'sync'); return; }
+      driveMsg('⚠ ' + e.message);
+    } finally {
+      syncing = false; $('#sync-btn').classList.remove('syncing'); updateDriveUi();
+    }
+  }
+
+  // אחרי ייבוא או תיקון סיווג: סנכרון שקט, רק אם כבר מחוברים ויש מפתח
+  function syncSoon() {
+    if (!clientId() || !BudgetDrive.token()) return;
+    clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 2500);
+  }
+
+  $('#sync-btn').addEventListener('click', () => sync({ interactive: true }));
+  $('#drive-sync').addEventListener('click', () => { collectSettings(); BudgetSettings.save(S); sync({ interactive: true }); });
+  $('#drive-forget').addEventListener('click', async () => {
+    BudgetDrive.signOut(); vaultKey = null; await BudgetStorage.deleteMeta('vault-key');
+    driveMsg('המכשיר נותק: הסיסמה וההתחברות נשכחו. הנתונים בדרייב לא נמחקו.'); updateDriveUi();
+  });
+
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
-  reload();
+  updateDriveUi();
+  (async () => {
+    let after = null;
+    try { after = BudgetDrive.handleRedirect(); }   // קודם כול: מוציאים את ה-token מהכתובת
+    catch (e) { openSettings(); driveMsg('⚠ ' + e.message); }
+    await reload();
+    updateDriveUi();
+    if (after === 'sync') sync({ interactive: true });
+    else syncSoon();
+  })();
 })();
