@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- מנעול: הדף לא יכול לשלוח שום מידע החוצה (connect-src 'self'),
+       ולא לטעון קוד מאתרים אחרים. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>התקציב של הבית</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#2f6f5e">
+</head>
+<body>
+  <div id="load-warning" style="background:#fff3cd;border:1px solid #e0c36a;padding:12px;margin:12px;border-radius:8px;font-size:16px">
+    <strong>האפליקציה לא נטענה עד הסוף.</strong><br>
+    כנראה שהקובץ נפתח ישר מתוך הזיפ. צריך קודם לחלץ את כל התיקייה:
+    לחיצה ימנית על קובץ הזיפ ← "חלץ הכול" (Extract All), ואז לפתוח את index.html מתוך התיקייה שנוצרה.
+  </div>
+
+  <header class="topbar">
+    <div>
+      <h1 id="household-name">התקציב של הבית</h1>
+      <p class="privacy">🔒 הכול נשאר במכשיר הזה</p>
+    </div>
+    <div class="top-actions">
+      <button id="open-settings" class="icon-btn" type="button" title="הגדרות" aria-label="הגדרות">⚙</button>
+      <label class="upload-btn" for="file-input">＋ העלאת קבצים</label>
+    </div>
+    <input id="file-input" type="file" multiple accept=".xls,.xlsx,.csv,.pdf,.html,.htm">
+  </header>
+
+  <main id="drop-zone">
+    <section id="settings-panel" class="card settings" hidden>
+      <div class="import-head">
+        <h2>הגדרות הבית</h2>
+        <button id="close-settings" class="link-btn" type="button">סגירה</button>
+      </div>
+      <p class="hint">ההגדרות נשמרות רק במכשיר הזה. הן לא חלק מהקוד ולא עולות לאינטרנט.</p>
+      <label class="field">שם הבית
+        <input id="set-name" type="text" maxlength="60">
+      </label>
+      <label class="field">בני הבית (מופרדים בפסיק)
+        <input id="set-members" type="text" maxlength="200" placeholder="למשל: דנה, יוסי">
+      </label>
+      <h3>חשבונות וכרטיסים</h3>
+      <p class="hint">חשבון או כרטיס חדש נוסף לבד בפעם הראשונה שמעלים קובץ שלו. כאן אפשר לתת לו שם ולבחור של מי הוא.</p>
+      <div id="set-accounts" class="accounts-edit"></div>
+      <div class="settings-actions">
+        <button id="save-settings" class="primary-btn" type="button">שמירה</button>
+        <button id="export-settings" class="secondary-btn" type="button">שמירת ההגדרות לקובץ</button>
+        <label class="secondary-btn" for="settings-file">טעינת קובץ הגדרות</label>
+        <input id="settings-file" type="file" accept=".json,application/json">
+      </div>
+      <p id="settings-msg" class="hint"></p>
+    </section>
+
+    <div id="import-results"></div>
+
+    <!-- מסך פתיחה כשעוד אין נתונים -->
+    <section id="welcome" class="card welcome">
+      <h2>ברוכים הבאים</h2>
+      <p>גררו לכאן קבצים מהבנק ומחברות האשראי, או לחצו על "העלאת קבצים".</p>
+      <p class="hint">אפשר כמה קבצים ביחד, אקסל או PDF. אותו קובץ פעמיים לא ייספר פעמיים.</p>
+    </section>
+
+    <div id="dashboard" hidden>
+      <nav class="month-nav">
+        <button id="prev-month" type="button" aria-label="החודש הקודם">›</button>
+        <div class="month-title">
+          <span id="month-label"></span>
+          <span id="month-coverage" class="hint"></span>
+        </div>
+        <button id="next-month" type="button" aria-label="החודש הבא">‹</button>
+      </nav>
+
+      <section class="hero card">
+        <div class="hero-main">
+          <span class="tile-label">נשאר החודש</span>
+          <span id="hero-left" class="hero-value"></span>
+        </div>
+        <div class="hero-side">
+          <div><span class="tile-label">נכנס</span><span id="hero-in" class="tile-value in"></span></div>
+          <div><span class="tile-label">יצא</span><span id="hero-out" class="tile-value"></span></div>
+        </div>
+        <p class="hint">"יצא" כולל עדיין העברות לחיסכון ובין חשבונות. ההפרדה תגיע בשלב הסיווג.</p>
+      </section>
+
+      <div class="grid">
+        <section class="card">
+          <h2>יצא לפי חודש</h2>
+          <div id="months-chart" class="vbars"></div>
+        </section>
+        <section class="card">
+          <h2>לפי חשבון וכרטיס</h2>
+          <div id="accounts-chart" class="hbars"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>ההוצאות הגדולות החודש</h2>
+        <ol id="top-list" class="top-list"></ol>
+      </section>
+
+      <section class="card">
+        <details id="settle-details">
+          <summary id="settle-summary"></summary>
+          <ul id="settle-list" class="settle-list"></ul>
+        </details>
+      </section>
+
+      <section class="card">
+        <details id="all-tx">
+          <summary id="all-tx-summary">כל התנועות</summary>
+          <div class="filters">
+            <label>חשבון <select id="account-select"></select></label>
+          </div>
+          <div class="table-wrap">
+            <table id="tx-table">
+              <thead>
+                <tr><th>תאריך</th><th>בית עסק / תיאור</th><th>חשבון</th><th class="num">סכום</th><th>הערות</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="danger-zone">
+        <button id="clear-all" type="button">מחיקת כל הנתונים מהמכשיר הזה</button>
+      </section>
+    </div>
+  </main>
+
+  <script src="lib/pdf.worker.min.js"></script>
+  <script src="lib/pdf.min.js"></script>
+  <script src="settings.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/settings-store.js"></script>
+  <script src="js/loaders.js"></script>
+  <script src="js/parsers/leumi-card-html.js"></script>
+  <script src="js/parsers/isracard-pdf.js"></script>
+  <script src="js/parsers/leumi-bank-pdf.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
