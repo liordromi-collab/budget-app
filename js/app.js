@@ -318,6 +318,11 @@
 
   // ---------- העלאת קבצים: סיכום קצר בלבד ----------
   async function handleFiles(files) {
+    // קובץ הגדרות (json) שהועלה דרך כפתור ההעלאה הרגיל — נטען כהגדרות
+    const jsons = files.filter(f => /\.json$/i.test(f.name));
+    for (const f of jsons) await loadSettingsFile(f);
+    files = files.filter(f => !/\.json$/i.test(f.name));
+    if (!files.length) return;
     const status = $('#import-status');
     status.hidden = false;
     status.className = 'import-status';
@@ -370,6 +375,7 @@
     renderTargetsEdit();
     renderAccountsEdit();
     $('#settings-panel').hidden = false;
+    $('#settings-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('#settings-panel').scrollIntoView({ behavior: 'smooth' });
   }
   function renderTargetsEdit() {
@@ -438,16 +444,19 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     $('#settings-msg').textContent = 'נשמר קובץ my-settings.json. שמרו אותו במקום פרטי (לא באתר ולא בגיטהאב).';
   });
-  $('#settings-file').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = '';
-    if (!f) return;
+  async function loadSettingsFile(f) {
     try {
       S = BudgetSettings.fromText(await f.text());
       BudgetSettings.save(S); applyHousehold(); openSettings(); classifyAll();
       $('#cat-select').replaceChildren(); $('#tx-cat-filter').replaceChildren();
       render();
       $('#settings-msg').textContent = '✓ ההגדרות נטענו מהקובץ';
-    } catch (err) { $('#settings-msg').textContent = '⚠ ' + err.message; }
+      return true;
+    } catch (err) { openSettings(); $('#settings-msg').textContent = '⚠ ' + err.message; return false; }
+  }
+  $('#settings-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) await loadSettingsFile(f);
   });
   $('#clear-all').addEventListener('click', async () => {
     if (!confirm('למחוק את כל התנועות שנשמרו במכשיר הזה? ההגדרות והסיווגים שלמדתם נשארים. אי אפשר לבטל.')) return;

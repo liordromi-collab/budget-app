@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>התקציב של הבית</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#2f6f5e">
@@ -28,7 +28,7 @@
       <button id="open-settings" class="icon-btn" type="button" title="הגדרות" aria-label="הגדרות">⚙</button>
       <label class="upload-btn" for="file-input">＋ העלאת קבצים</label>
     </div>
-    <input id="file-input" type="file" multiple accept=".xls,.xlsx,.csv,.pdf,.html,.htm">
+    <input id="file-input" type="file" multiple accept=".xls,.xlsx,.csv,.pdf,.html,.htm,.json">
   </header>
 
   <main id="drop-zone">
@@ -183,18 +183,18 @@
     </div>
   </main>
 
-  <script src="lib/pdf.worker.min.js"></script>
-  <script src="lib/pdf.min.js"></script>
-  <script src="settings.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/settings-store.js"></script>
-  <script src="js/classify.js"></script>
-  <script src="js/loaders.js"></script>
-  <script src="js/parsers/leumi-card-html.js"></script>
-  <script src="js/parsers/isracard-pdf.js"></script>
-  <script src="js/parsers/leumi-bank-pdf.js"></script>
-  <script src="js/importer.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/app.js"></script>
+  <script src="lib/pdf.worker.min.js?v=3"></script>
+  <script src="lib/pdf.min.js?v=3"></script>
+  <script src="settings.js?v=3"></script>
+  <script src="js/core.js?v=3"></script>
+  <script src="js/settings-store.js?v=3"></script>
+  <script src="js/classify.js?v=3"></script>
+  <script src="js/loaders.js?v=3"></script>
+  <script src="js/parsers/leumi-card-html.js?v=3"></script>
+  <script src="js/parsers/isracard-pdf.js?v=3"></script>
+  <script src="js/parsers/leumi-bank-pdf.js?v=3"></script>
+  <script src="js/importer.js?v=3"></script>
+  <script src="js/storage.js?v=3"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>
