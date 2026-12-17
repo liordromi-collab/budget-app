@@ -1,6 +1,6 @@
 // מאפשר לאפליקציה להיפתח גם בלי אינטרנט, ומתקין אותה כאפליקציה.
 // שומר רק את קובצי הקוד. אף פעם לא נתונים.
-const CACHE = 'budget-app-v5';
+const CACHE = 'budget-app-v6';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll([
     './', './index.html', './style.css', './settings.js', './icon.svg', './manifest.webmanifest',
