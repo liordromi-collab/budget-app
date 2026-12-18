@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- מנעול: הדף יכול לדבר רק עם הכתובת שלו עצמו (כדי להתעדכן), ולא עם שום אתר אחר. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://www.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.gstatic.com https://*.googleusercontent.com; frame-src https://docs.google.com https://drive.google.com; connect-src 'self' https://www.googleapis.com https://content.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>התקציב של הבית</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#D97757">
@@ -58,6 +58,22 @@
       <label class="field">Google Client ID (מההגדרה החד-פעמית בגוגל)
         <input id="set-client-id" type="text" dir="ltr" placeholder="....apps.googleusercontent.com" autocomplete="off" spellcheck="false">
       </label>
+      <details class="google-extra">
+        <summary>בני בית עם חשבון גוגל נפרד</summary>
+        <label class="field">API key (לחלון הבחירה של גוגל)
+          <input id="set-api-key" type="text" dir="ltr" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">Project number
+          <input id="set-app-id" type="text" dir="ltr" inputmode="numeric" autocomplete="off">
+        </label>
+      </details>
+      <div id="vault-choice" class="vault-pass" hidden>
+        <p>בדרייב של החשבון הזה עוד אין נתונים של האפליקציה. מה נכון?</p>
+        <div class="settings-actions">
+          <button id="choice-new" class="primary-btn" type="button">זה המכשיר הראשון: ליצור קובץ חדש</button>
+          <button id="choice-shared" class="secondary-btn" type="button">שיתפו איתי את הקובץ: לבחור אותו</button>
+        </div>
+      </div>
       <div id="vault-pass" class="vault-pass" hidden>
         <p id="vault-pass-msg"></p>
         <label class="field">סיסמה
@@ -71,7 +87,15 @@
       </div>
       <div class="settings-actions">
         <button id="drive-sync" class="secondary-btn" type="button">התחברות וסנכרון</button>
+        <button id="drive-share" class="secondary-btn" type="button" hidden>שיתוף עם בן/בת הבית</button>
         <button id="drive-forget" class="link-btn" type="button">ניתוק המכשיר הזה</button>
+      </div>
+      <div id="share-box" class="vault-pass" hidden>
+        <p>למי לשתף? גוגל ישלח לו/ה מייל עם הקובץ. הסיסמה לא נשלחת: אותה מוסרים בעל פה.</p>
+        <label class="field">כתובת ג'ימייל
+          <input id="share-email" type="email" dir="ltr" autocomplete="off">
+        </label>
+        <button id="share-ok" class="primary-btn" type="button">שיתוף</button>
       </div>
       <p id="drive-msg" class="hint"></p>
       <div class="settings-actions">
@@ -206,20 +230,20 @@
     </div>
   </main>
 
-  <script src="lib/pdf.worker.min.js?v=8"></script>
-  <script src="lib/pdf.min.js?v=8"></script>
-  <script src="settings.js?v=8"></script>
-  <script src="js/core.js?v=8"></script>
-  <script src="js/settings-store.js?v=8"></script>
-  <script src="js/classify.js?v=8"></script>
-  <script src="js/loaders.js?v=8"></script>
-  <script src="js/parsers/leumi-card-html.js?v=8"></script>
-  <script src="js/parsers/isracard-pdf.js?v=8"></script>
-  <script src="js/parsers/leumi-bank-pdf.js?v=8"></script>
-  <script src="js/importer.js?v=8"></script>
-  <script src="js/storage.js?v=8"></script>
-  <script src="js/vault.js?v=8"></script>
-  <script src="js/drive.js?v=8"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="lib/pdf.worker.min.js?v=9"></script>
+  <script src="lib/pdf.min.js?v=9"></script>
+  <script src="settings.js?v=9"></script>
+  <script src="js/core.js?v=9"></script>
+  <script src="js/settings-store.js?v=9"></script>
+  <script src="js/classify.js?v=9"></script>
+  <script src="js/loaders.js?v=9"></script>
+  <script src="js/parsers/leumi-card-html.js?v=9"></script>
+  <script src="js/parsers/isracard-pdf.js?v=9"></script>
+  <script src="js/parsers/leumi-bank-pdf.js?v=9"></script>
+  <script src="js/importer.js?v=9"></script>
+  <script src="js/storage.js?v=9"></script>
+  <script src="js/vault.js?v=9"></script>
+  <script src="js/drive.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

@@ -44,7 +44,7 @@
     out.txOverrides = { ...(other.txOverrides || {}), ...out.txOverrides };
     const ids = new Set(out.accounts.map(a => a.id));
     for (const a of other.accounts || []) if (!ids.has(a.id)) out.accounts.push(a);
-    if (!out.google && other.google) out.google = other.google;
+    if (other.google || out.google) out.google = { ...(other.google || {}), ...(out.google || {}) };
     return out;
   }
 

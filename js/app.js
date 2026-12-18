@@ -377,6 +377,8 @@
     $('#set-name').value = S.household.name || '';
     $('#set-members').value = (S.household.members || []).join(', ');
     $('#set-client-id').value = (S.google && S.google.clientId) || '';
+    $('#set-api-key').value = (S.google && S.google.apiKey) || '';
+    $('#set-app-id').value = (S.google && S.google.appId) || '';
     $('#settings-msg').textContent = '';
     renderTargetsEdit();
     renderAccountsEdit();
@@ -420,7 +422,8 @@
       const a = S.accounts.find(x => x.id === sel.dataset.id); if (a) a.owner = sel.value;
     }
     const cid = $('#set-client-id').value.trim();
-    S.google = cid ? { clientId: cid } : undefined;
+    const key = $('#set-api-key').value.trim(), appId = $('#set-app-id').value.trim();
+    S.google = cid ? { clientId: cid, ...(key ? { apiKey: key } : {}), ...(appId ? { appId } : {}) } : undefined;
     updateDriveUi();
   }
   function applyHousehold() { $('#household-name').textContent = S.household.name; document.title = S.household.name; }
@@ -509,6 +512,16 @@
     });
   }
 
+  function askFirstOrShared() {
+    return new Promise(resolve => {
+      openSettings();
+      const box = $('#vault-choice'); box.hidden = false;
+      $('#drive-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('#choice-new').onclick = () => { box.hidden = true; resolve('new'); };
+      $('#choice-shared').onclick = () => { box.hidden = true; resolve('shared'); };
+    });
+  }
+
   async function rememberKey(k, remember) {
     vaultKey = k;
     if (remember) await BudgetStorage.putMeta({ id: 'vault-key', key: k.key, salt: k.salt, iter: k.iter });
@@ -522,7 +535,23 @@
     syncing = true; $('#sync-btn').classList.add('syncing'); driveMsg('מסנכרן…');
     try {
       if (!vaultKey) { const m = await BudgetStorage.getMeta('vault-key'); if (m) vaultKey = m; }
-      const file = await BudgetDrive.findFile();
+      let file = null;
+      const known = await BudgetStorage.getMeta('drive-file');
+      if (known) { try { file = await BudgetDrive.getFile(known.fileId); } catch (e) { if (e.needsSignIn) throw e; } }
+      if (!file) file = await BudgetDrive.findFile();
+      if (!file && !vaultKey) {
+        if (!interactive) return;
+        if ((await askFirstOrShared()) === 'shared') {
+          const g = S.google || {};
+          if (!g.apiKey || !g.appId) {
+            driveMsg('כדי לבחור קובץ ששותף איתכם צריך למלא למטה "API key" ו-"Project number" (בתוך "בני בית עם חשבון גוגל נפרד").');
+            document.querySelector('.google-extra').open = true; return;
+          }
+          const id = await BudgetDrive.pickSharedFile(g);
+          if (!id) { driveMsg('הבחירה בוטלה.'); return; }
+          file = await BudgetDrive.getFile(id);
+        }
+      }
       const remote = file ? await BudgetDrive.download(file.id) : null;
       let data = null;
       if (remote) {
@@ -560,7 +589,9 @@
       BudgetSettings.save(S, { touch: false });
       await reload();
       const payload = { transactions: all, statements, settings: S, savedAt: S.lastSync };
-      await BudgetDrive.upload(await BudgetVault.encrypt(payload, vaultKey), file && file.id);
+      const fileId = await BudgetDrive.upload(await BudgetVault.encrypt(payload, vaultKey), file && file.id);
+      await BudgetStorage.putMeta({ id: 'drive-file', fileId });
+      $('#drive-share').hidden = false;
       const time = new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
       driveMsg(`✓ סונכרן עם הדרייב ב-${time}. ${all.length} תנועות.`);
       $('.privacy').textContent = '🔒 מוצפן · מגובה בדרייב שלכם';
@@ -579,10 +610,23 @@
     clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 2500);
   }
 
+  $('#drive-share').addEventListener('click', () => { $('#share-box').hidden = false; $('#share-email').focus(); });
+  $('#share-ok').addEventListener('click', async () => {
+    const email = $('#share-email').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { driveMsg('הכתובת לא נראית תקינה.'); return; }
+    const m = await BudgetStorage.getMeta('drive-file');
+    if (!m) { driveMsg('קודם צריך לסנכרן פעם אחת.'); return; }
+    try {
+      await BudgetDrive.share(m.fileId, email);
+      $('#share-box').hidden = true; $('#share-email').value = '';
+      driveMsg(`✓ שותף עם ${email}. עכשיו אצלו/ה: לפתוח את האתר, ⚙, להדביק את אותם Client ID, API key ו-Project number, ללחוץ "התחברות וסנכרון", לבחור "שיתפו איתי את הקובץ" ולהקליד את אותה סיסמה.`);
+    } catch (e) { driveMsg('⚠ ' + e.message); }
+  });
   $('#sync-btn').addEventListener('click', () => sync({ interactive: true }));
   $('#drive-sync').addEventListener('click', () => { collectSettings(); BudgetSettings.save(S); sync({ interactive: true }); });
   $('#drive-forget').addEventListener('click', async () => {
-    BudgetDrive.signOut(); vaultKey = null; await BudgetStorage.deleteMeta('vault-key');
+    BudgetDrive.signOut(); vaultKey = null; await BudgetStorage.deleteMeta('vault-key'); await BudgetStorage.deleteMeta('drive-file');
+    $('#drive-share').hidden = true;
     driveMsg('המכשיר נותק: הסיסמה וההתחברות נשכחו. הנתונים בדרייב לא נמחקו.'); updateDriveUi();
   });
 

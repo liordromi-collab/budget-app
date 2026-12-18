@@ -84,5 +84,51 @@
     return r.id;
   }
 
-  root.BudgetDrive = { signIn, signOut, handleRedirect, token: () => !!token(), findFile, download, upload, FILE_NAME };
+
+  async function getFile(id) {
+    return (await call(`/drive/v3/files/${id}?fields=id,modifiedTime,name`)).json();
+  }
+
+  // שיתוף הקובץ עם בן/בת הבית (גוגל שולחת לו/ה מייל). מותר רק על קובץ שהאפליקציה יצרה.
+  async function share(id, email) {
+    await call(`/drive/v3/files/${id}/permissions?sendNotificationEmail=true`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'writer', type: 'user', emailAddress: email }),
+    });
+  }
+
+  // בחירת קובץ ששותף איתי, בחלון של גוגל (Google Picker).
+  // הסקריפט של גוגל נטען רק ברגע הזה, לא בכל פתיחה של האפליקציה.
+  function loadPickerScript() {
+    if (root.google && root.google.picker) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://apis.google.com/js/api.js';
+      s.onload = () => root.gapi.load('picker', { callback: resolve, onerror: () => reject(new Error('חלון הבחירה של גוגל לא נטען')) });
+      s.onerror = () => reject(new Error('חלון הבחירה של גוגל לא נטען'));
+      document.head.append(s);
+    });
+  }
+
+  async function pickSharedFile({ apiKey, appId }) {
+    const t = token();
+    if (!t) { const e = new Error('צריך להתחבר שוב לגוגל'); e.needsSignIn = true; throw e; }
+    await loadPickerScript();
+    const g = root.google.picker;
+    return new Promise(resolve => {
+      const view = new g.DocsView(g.ViewId.DOCS).setMimeTypes('application/json').setQuery(FILE_NAME).setMode(g.DocsViewMode.LIST);
+      const picker = new g.PickerBuilder()
+        .addView(view)
+        .setOAuthToken(t).setDeveloperKey(apiKey).setAppId(appId)
+        .setLocale('iw').setTitle('בחרו את קובץ הנתונים ששותף איתכם')
+        .setCallback(d => {
+          if (d.action === g.Action.PICKED) resolve(d.docs[0].id);
+          else if (d.action === g.Action.CANCEL) resolve(null);
+        })
+        .build();
+      picker.setVisible(true);
+    });
+  }
+
+  root.BudgetDrive = { signIn, signOut, handleRedirect, token: () => !!token(), findFile, getFile, download, upload, share, pickSharedFile, FILE_NAME };
 })(window);

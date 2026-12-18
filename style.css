@@ -199,3 +199,5 @@ td.num.ok { color: var(--in); }
 .vault-pass p { margin: 0; font-weight: 600; }
 .vault-pass .primary-btn { margin-top: 12px; }
 #sync-btn.syncing { opacity: .5; }
+.google-extra { margin-top: 12px; font-size: .85rem; color: var(--muted); }
+.google-extra summary { cursor: pointer; }
