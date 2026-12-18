@@ -51,6 +51,7 @@
   // טעינת קובץ הגדרות (למשל זה ש-Claude הכין בערכת ההתחלה)
   function fromText(text) {
     const data = JSON.parse(text);
+    if (data && data.app === 'budget-app-vault') throw new Error('זה קובץ הנתונים המוצפן מהדרייב, לא קובץ הגדרות. לא צריך להעלות אותו: לוחצים ⚙ ואז "התחברות וסנכרון", והוא נפתח משם עם הסיסמה.');
     if (!data || typeof data !== 'object' || !data.household) throw new Error('זה לא נראה כמו קובץ הגדרות של האפליקציה');
     for (const a of data.accounts || []) {
       if (!a.id || !a.name || !a.parser) throw new Error('בקובץ יש חשבון בלי id, name או parser');
