@@ -201,3 +201,4 @@ td.num.ok { color: var(--in); }
 #sync-btn.syncing { opacity: .5; }
 .google-extra { margin-top: 12px; font-size: .85rem; color: var(--muted); }
 .google-extra summary { cursor: pointer; }
+a.primary-btn, a.secondary-btn { text-decoration: none; display: inline-block; }

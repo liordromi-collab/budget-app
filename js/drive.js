@@ -110,13 +110,15 @@
     });
   }
 
-  async function pickSharedFile({ apiKey, appId }) {
+  async function pickSharedFile({ apiKey, appId }, fileId) {
     const t = token();
     if (!t) { const e = new Error('צריך להתחבר שוב לגוגל'); e.needsSignIn = true; throw e; }
     await loadPickerScript();
     const g = root.google.picker;
     return new Promise(resolve => {
-      const view = new g.DocsView(g.ViewId.DOCS).setMimeTypes('application/json').setQuery(FILE_NAME).setMode(g.DocsViewMode.LIST);
+      const view = new g.DocsView(g.ViewId.DOCS).setMimeTypes('application/json').setMode(g.DocsViewMode.LIST);
+      // מקישור הזמנה: מציגים רק את הקובץ הנכון. אחרת: חיפוש לפי השם.
+      if (fileId && typeof view.setFileIds === 'function') view.setFileIds(fileId); else view.setQuery(FILE_NAME);
       const picker = new g.PickerBuilder()
         .addView(view)
         .setOAuthToken(t).setDeveloperKey(apiKey).setAppId(appId)

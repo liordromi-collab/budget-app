@@ -78,6 +78,7 @@
   function render() {
     const has = all.length > 0;
     $('#welcome').hidden = has;
+    if (has) $('#join-card').hidden = true;
     $('#dashboard').hidden = !has;
     if (!has) return;
 
@@ -538,7 +539,7 @@
     else await BudgetStorage.deleteMeta('vault-key');
   }
 
-  async function sync({ interactive = false } = {}) {
+  async function sync({ interactive = false, join = null } = {}) {
     if (syncing) return;
     if (!clientId()) { if (interactive) { openSettings(); driveMsg('קודם צריך להדביק כאן את ה-Client ID מגוגל ולשמור.'); } return; }
     if (!BudgetDrive.token()) { if (interactive) BudgetDrive.signIn(clientId(), 'sync'); return; }
@@ -551,13 +552,13 @@
       if (!file) file = await BudgetDrive.findFile();
       if (!file && !vaultKey) {
         if (!interactive) return;
-        if ((await askFirstOrShared()) === 'shared') {
-          const g = S.google || {};
+        if (join || (await askFirstOrShared()) === 'shared') {
+          const g = { ...(S.google || {}) }; if (!g.appId) g.appId = projectNumber();
           if (!g.apiKey || !g.appId) {
             driveMsg('כדי לבחור קובץ ששותף איתכם צריך למלא למטה "API key" ו-"Project number" (בתוך "בני בית עם חשבון גוגל נפרד").');
             document.querySelector('.google-extra').open = true; return;
           }
-          const id = await BudgetDrive.pickSharedFile(g);
+          const id = await BudgetDrive.pickSharedFile(g, join && join.f);
           if (!id) { driveMsg('הבחירה בוטלה.'); return; }
           file = await BudgetDrive.getFile(id);
         }
@@ -620,16 +621,60 @@
     clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 2500);
   }
 
+  // קישור הזמנה: נושא רק את פרטי החיבור לגוגל (לא סודיים) ואת מזהה הקובץ. בלי נתונים ובלי סיסמה.
+  // מספר הפרויקט הוא תחילת ה-Client ID (הספרות שלפני המקף)
+  const projectNumber = () => ((clientId() || '').match(/^(\d+)-/) || [])[1] || '';
+  function inviteLink(fileId) {
+    const g = S.google || {};
+    const data = { c: g.clientId, k: g.apiKey, a: g.appId || projectNumber(), f: fileId };
+    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return location.origin + location.pathname + '#join=' + b64;
+  }
+  function showInvite(email, fileId) {
+    const link = inviteLink(fileId);
+    const box = $('#invite-box'); box.hidden = false;
+    $('#invite-text').textContent = `✓ הקובץ שותף עם ${email}. עכשיו שלחו לו/ה את הקישור הזה. הסיסמה נמסרת בעל פה, לא בקישור.`;
+    $('#invite-whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent('הזמנה לתקציב של הבית. לפתוח בטלפון וללחוץ "התחברות": ' + link);
+    $('#invite-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); driveMsg('✓ הקישור הועתק'); }
+      catch (e) { prompt('העתיקו את הקישור:', link); }
+    };
+    driveMsg('');
+  }
+  function readInvite() {
+    const m = location.hash.match(/^#join=([\w-]+)/);
+    if (!m) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const d = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+      if (!d.c || !/\.apps\.googleusercontent\.com$/.test(d.c)) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+  function showJoin(inv) {
+    S.google = { ...(S.google || {}), clientId: inv.c, ...(inv.k ? { apiKey: inv.k } : {}), ...(inv.a ? { appId: inv.a } : {}) };
+    BudgetSettings.save(S, { touch: false }); updateDriveUi();
+    sessionStorage.setItem('budget-join', JSON.stringify(inv));
+    $('#welcome').hidden = true; $('#join-card').hidden = false;
+  }
+  window.addEventListener('hashchange', () => { const inv = readInvite(); if (inv) showJoin(inv); });
+  $('#join-go').addEventListener('click', () => BudgetDrive.signIn(clientId(), 'join'));
+
   $('#drive-share').addEventListener('click', () => { $('#share-box').hidden = false; $('#share-email').focus(); });
   $('#share-ok').addEventListener('click', async () => {
     const email = $('#share-email').value.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { driveMsg('הכתובת לא נראית תקינה.'); return; }
     const m = await BudgetStorage.getMeta('drive-file');
     if (!m) { driveMsg('קודם צריך לסנכרן פעם אחת.'); return; }
+    const keyInput = $('#share-api-key');
+    if (!(S.google && S.google.apiKey)) {
+      if (!keyInput.value.trim()) { $('#share-key-wrap').hidden = false; keyInput.focus(); driveMsg('חסר עוד פרט אחד מגוגל: ה-API key. הדביקו אותו בשדה ולחצו שוב "שיתוף".'); return; }
+      S.google = { ...S.google, apiKey: keyInput.value.trim() }; BudgetSettings.save(S);
+    }
     try {
       await BudgetDrive.share(m.fileId, email);
       $('#share-box').hidden = true; $('#share-email').value = '';
-      driveMsg(`✓ שותף עם ${email}. עכשיו אצלו/ה: לפתוח את האתר, ⚙, להדביק את אותם Client ID, API key ו-Project number, ללחוץ "התחברות וסנכרון", לבחור "שיתפו איתי את הקובץ" ולהקליד את אותה סיסמה.`);
+      showInvite(email, m.fileId);
     } catch (e) { driveMsg('⚠ ' + e.message); }
   });
   $('#sync-btn').addEventListener('click', () => sync({ interactive: true }));
@@ -649,7 +694,10 @@
     catch (e) { openSettings(); driveMsg('⚠ ' + e.message); }
     await reload();
     updateDriveUi();
-    if (after === 'sync') sync({ interactive: true });
+    const inv = readInvite();
+    if (inv) showJoin(inv);
+    if (after === 'join') sync({ interactive: true, join: JSON.parse(sessionStorage.getItem('budget-join') || '{}') });
+    else if (after === 'sync') sync({ interactive: true });
     else syncSoon();
   })();
 })();

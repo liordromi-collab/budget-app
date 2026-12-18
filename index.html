@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.gstatic.com https://*.googleusercontent.com; frame-src https://docs.google.com https://drive.google.com; connect-src 'self' https://www.googleapis.com https://content.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>התקציב של הבית</title>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=13">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#D97757">
@@ -95,7 +95,17 @@
         <label class="field">כתובת ג'ימייל
           <input id="share-email" type="email" dir="ltr" autocomplete="off">
         </label>
+        <label class="field" id="share-key-wrap" hidden>API key (מגוגל, פעם אחת בלבד)
+          <input id="share-api-key" type="text" dir="ltr" autocomplete="off" spellcheck="false">
+        </label>
         <button id="share-ok" class="primary-btn" type="button">שיתוף</button>
+      </div>
+      <div id="invite-box" class="vault-pass" hidden>
+        <p id="invite-text"></p>
+        <div class="settings-actions">
+          <a id="invite-whatsapp" class="primary-btn" target="_blank" rel="noopener">שליחה בוואטסאפ</a>
+          <button id="invite-copy" class="secondary-btn" type="button">העתקת הקישור</button>
+        </div>
       </div>
       <p id="drive-msg" class="hint"></p>
       <div class="settings-actions">
@@ -105,6 +115,12 @@
         <input id="settings-file" type="file">
       </div>
       <p id="settings-msg" class="hint"></p>
+    </section>
+
+    <section id="join-card" class="card welcome" hidden>
+      <h2>הוזמנתם לתקציב של הבית</h2>
+      <p>לוחצים "התחברות", בוחרים את חשבון הגוגל שלכם, בוחרים את הקובץ שמופיע, ומקלידים את הסיסמה שקיבלתם בעל פה.</p>
+      <button id="join-go" class="primary-btn" type="button">התחברות</button>
     </section>
 
     <section id="welcome" class="card welcome">
@@ -230,20 +246,20 @@
     </div>
   </main>
 
-  <script src="lib/pdf.worker.min.js?v=11"></script>
-  <script src="lib/pdf.min.js?v=11"></script>
-  <script src="settings.js?v=11"></script>
-  <script src="js/core.js?v=11"></script>
-  <script src="js/settings-store.js?v=11"></script>
-  <script src="js/classify.js?v=11"></script>
-  <script src="js/loaders.js?v=11"></script>
-  <script src="js/parsers/leumi-card-html.js?v=11"></script>
-  <script src="js/parsers/isracard-pdf.js?v=11"></script>
-  <script src="js/parsers/leumi-bank-pdf.js?v=11"></script>
-  <script src="js/importer.js?v=11"></script>
-  <script src="js/storage.js?v=11"></script>
-  <script src="js/vault.js?v=11"></script>
-  <script src="js/drive.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="lib/pdf.worker.min.js?v=13"></script>
+  <script src="lib/pdf.min.js?v=13"></script>
+  <script src="settings.js?v=13"></script>
+  <script src="js/core.js?v=13"></script>
+  <script src="js/settings-store.js?v=13"></script>
+  <script src="js/classify.js?v=13"></script>
+  <script src="js/loaders.js?v=13"></script>
+  <script src="js/parsers/leumi-card-html.js?v=13"></script>
+  <script src="js/parsers/isracard-pdf.js?v=13"></script>
+  <script src="js/parsers/leumi-bank-pdf.js?v=13"></script>
+  <script src="js/importer.js?v=13"></script>
+  <script src="js/storage.js?v=13"></script>
+  <script src="js/vault.js?v=13"></script>
+  <script src="js/drive.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>
