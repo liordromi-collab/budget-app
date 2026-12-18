@@ -323,9 +323,19 @@
   // ---------- העלאת קבצים: סיכום קצר בלבד ----------
   async function handleFiles(files) {
     // קובץ הגדרות (json) שהועלה דרך כפתור ההעלאה הרגיל — נטען כהגדרות
-    const jsons = files.filter(f => /\.json$/i.test(f.name));
-    for (const f of jsons) await loadSettingsFile(f);
-    files = files.filter(f => !/\.json$/i.test(f.name));
+    // קובץ הגדרות מזוהה לפי התוכן, לא רק לפי השם (בטלפון, וואטסאפ לפעמים משנה את שם הקובץ)
+    const isSettings = async f => {
+      if (/\.json$/i.test(f.name)) return true;
+      if (f.size > 2e6 || /\.(pdf|xlsx?|csv|html?)$/i.test(f.name)) return false;
+      const head = (await f.slice(0, 400).text()).trimStart();
+      return head.startsWith('{') && head.includes('"household"');
+    };
+    const flags = await Promise.all(files.map(isSettings));
+    for (const f of files.filter((_, i) => flags[i])) {
+      if (await loadSettingsFile(f)) toast('✓ קובץ ההגדרות נטען');
+      else toast('⚠ ' + $('#settings-msg').textContent.replace(/^⚠ /, ''));
+    }
+    files = files.filter((_, i) => !flags[i]);
     if (!files.length) return;
     const status = $('#import-status');
     status.hidden = false;
