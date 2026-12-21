@@ -3,7 +3,7 @@
   "short_name": "תקציב",
   "lang": "he",
   "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#FAF9F5",

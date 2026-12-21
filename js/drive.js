@@ -11,7 +11,8 @@
   const TOKEN_KEY = 'budget-drive-token';
   const API = 'https://www.googleapis.com';
 
-  const redirectUri = () => location.origin + location.pathname;
+  // תמיד אותה כתובת (בלי index.html), כי גוגל דורשת התאמה מדויקת לכתובת שנרשמה
+  const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
   function token() {
     try {
