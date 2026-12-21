@@ -202,3 +202,6 @@ td.num.ok { color: var(--in); }
 .google-extra { margin-top: 12px; font-size: .85rem; color: var(--muted); }
 .google-extra summary { cursor: pointer; }
 a.primary-btn, a.secondary-btn { text-decoration: none; display: inline-block; }
+.paste-invite { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.paste-invite p { margin: 0; }
+.paste-invite input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 2px; }

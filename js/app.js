@@ -432,6 +432,9 @@
     for (const sel of document.querySelectorAll('.acc-owner')) {
       const a = S.accounts.find(x => x.id === sel.dataset.id); if (a) a.owner = sel.value;
     }
+    const inv = parseInvite($('#set-client-id').value);
+    if (inv) $('#set-client-id').value = inv.c;
+    if (inv && inv.k) $('#set-api-key').value = inv.k;
     const cid = $('#set-client-id').value.trim();
     const key = $('#set-api-key').value.trim(), appId = $('#set-app-id').value.trim();
     S.google = cid ? { clientId: cid, ...(key ? { apiKey: key } : {}), ...(appId ? { appId } : {}) } : undefined;
@@ -641,15 +644,27 @@
     };
     driveMsg('');
   }
-  function readInvite() {
-    const m = location.hash.match(/^#join=([\w-]+)/);
+  function parseInvite(text) {
+    const m = String(text || '').match(/#join=([\w-]+)/);
     if (!m) return null;
-    history.replaceState(null, '', location.pathname + location.search);
     try {
       const d = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
       if (!d.c || !/\.apps\.googleusercontent\.com$/.test(d.c)) return null;
       return d;
     } catch (e) { return null; }
+  }
+  function readInvite() {
+    const inv = parseInvite(location.hash);
+    if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname + location.search);
+    return inv;
+  }
+  // הדבקת קישור הזמנה בתוך האפליקציה (למשל באפליקציה שהותקנה במסך הבית באייפון)
+  function useInviteText(text) {
+    const inv = parseInvite(text);
+    if (!inv) return false;
+    showJoin(inv);
+    BudgetDrive.signIn(clientId(), 'join');
+    return true;
   }
   function showJoin(inv) {
     S.google = { ...(S.google || {}), clientId: inv.c, ...(inv.k ? { apiKey: inv.k } : {}), ...(inv.a ? { appId: inv.a } : {}) };
@@ -658,6 +673,9 @@
     $('#welcome').hidden = true; $('#join-card').hidden = false;
   }
   window.addEventListener('hashchange', () => { const inv = readInvite(); if (inv) showJoin(inv); });
+  $('#paste-invite-go').addEventListener('click', () => {
+    if (!useInviteText($('#paste-invite').value)) $('#paste-invite-msg').textContent = 'זה לא נראה כמו קישור הזמנה. העתיקו את כל הקישור מההודעה בוואטסאפ.';
+  });
   $('#join-go').addEventListener('click', () => BudgetDrive.signIn(clientId(), 'join'));
 
   $('#drive-share').addEventListener('click', () => { $('#share-box').hidden = false; $('#share-email').focus(); });
@@ -678,7 +696,11 @@
     } catch (e) { driveMsg('⚠ ' + e.message); }
   });
   $('#sync-btn').addEventListener('click', () => sync({ interactive: true }));
-  $('#drive-sync').addEventListener('click', () => { collectSettings(); BudgetSettings.save(S); sync({ interactive: true }); });
+  $('#drive-sync').addEventListener('click', () => {
+    const raw = $('#set-client-id').value;
+    if (parseInvite(raw)) { useInviteText(raw); return; }   // הדביקו קישור הזמנה במקום Client ID
+    collectSettings(); BudgetSettings.save(S); sync({ interactive: true });
+  });
   $('#drive-forget').addEventListener('click', async () => {
     BudgetDrive.signOut(); vaultKey = null; await BudgetStorage.deleteMeta('vault-key'); await BudgetStorage.deleteMeta('drive-file');
     $('#drive-share').hidden = true;

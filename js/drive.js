@@ -23,7 +23,7 @@
   // מעבר לגוגל להתחברות. after = מה לעשות כשחוזרים (למשל 'sync').
   function signIn(clientId, after) {
     const state = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-    sessionStorage.setItem('budget-drive-state', JSON.stringify({ state, after }));
+    localStorage.setItem('budget-drive-state', JSON.stringify({ state, after }));
     const q = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri(), response_type: 'token',
       scope: SCOPE, include_granted_scopes: 'true', state, prompt: 'select_account',
@@ -37,8 +37,8 @@
     if (!location.hash || !/access_token=|error=/.test(location.hash)) return null;
     const p = new URLSearchParams(location.hash.slice(1));
     history.replaceState(null, '', location.pathname + location.search);
-    const saved = JSON.parse(sessionStorage.getItem('budget-drive-state') || 'null');
-    sessionStorage.removeItem('budget-drive-state');
+    const saved = JSON.parse(localStorage.getItem('budget-drive-state') || 'null');
+    localStorage.removeItem('budget-drive-state');
     if (p.get('error')) throw new Error(p.get('error') === 'access_denied' ? 'ההתחברות בוטלה' : 'ההתחברות לגוגל נכשלה');
     if (!saved || saved.state !== p.get('state')) throw new Error('ההתחברות לא אומתה, נסו שוב');
     sessionStorage.setItem(TOKEN_KEY, JSON.stringify({
