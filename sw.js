@@ -1,9 +1,9 @@
 // מאפשר לאפליקציה להיפתח גם בלי אינטרנט, ומתקין אותה כאפליקציה.
 // שומר רק את קובצי הקוד. אף פעם לא נתונים.
-const CACHE = 'budget-app-v15';
+const CACHE = 'budget-app-v16';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll([
-    './', './index.html', './style.css', './settings.js', './icon.svg', './manifest.webmanifest',
+    './', './index.html', './style.css', './settings.js', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './manifest.webmanifest',
     './lib/pdf.min.js', './lib/pdf.worker.min.js',
     './js/core.js', './js/settings-store.js', './js/classify.js', './js/loaders.js', './js/importer.js', './js/storage.js', './js/vault.js', './js/drive.js', './js/app.js',
     './js/parsers/leumi-card-html.js', './js/parsers/isracard-pdf.js', './js/parsers/leumi-bank-pdf.js',
